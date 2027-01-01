@@ -442,3 +442,30 @@ pub async fn live_source_with_duration(seconds: u32) -> TestLiveSource {
     });
     TestLiveSource { url, bytes: source_bytes, task }
 }
+
+/// The playlist of a rendition once FFmpeg is done, as a copy beside the segments.
+///
+/// On Windows FFmpeg cannot replace a file that somebody has open, and it does not try again: the
+/// list stays without its end, and the whole one is left in `.tmp`. So nothing here opens the list
+/// before FFmpeg has left.
+pub async fn finished_playlist(
+    session: &mbl_transcode::HlsSession,
+    limit: std::time::Duration,
+) -> std::path::PathBuf {
+    let list = session.dir.join("0/ffmpeg.m3u8").into_std_path_buf();
+    tokio::time::timeout(limit, async {
+        while session.ffmpeg_pid().await.is_some() {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let text = match tokio::fs::read_to_string(list.with_extension("m3u8.tmp")).await {
+        Ok(text) => text,
+        Err(_) => tokio::fs::read_to_string(&list).await.unwrap(),
+    };
+    assert!(text.contains("#EXT-X-ENDLIST"), "FFmpeg stopped early: {text}");
+    let copy = list.with_file_name("finished.m3u8");
+    tokio::fs::write(&copy, text).await.unwrap();
+    copy
+}
