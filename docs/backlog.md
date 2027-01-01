@@ -76,7 +76,8 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 
 ### Library, sign-in and packaging
 
-- **3.7.0: `mbl-worker` goes** (decided 2027-01-01). Remove **Pair transcode worker** and its code dialog from *Workers & nodes*, stop building the `mbl-worker` packages and take its handbook section away. Workers that are already paired keep working. Before that: conversion on a storage node tried on a real computer, and waking a storage node's computer over the network, which only `mbl-worker` can do today (`--mac`) and is to be built into the node in 3.7.0. Still open: `mbl-worker` also reaches the server from outside the home network over HTTPS; Tailscale may replace that.
+- **3.7.0: `mbl-worker` goes** (decided 2027-01-01). Remove **Pair transcode worker** and its code dialog from *Workers & nodes*, stop building the `mbl-worker` packages and take its handbook section away. Workers that are already paired keep working. Before that: conversion on a storage node tried on a real computer, and waking a storage node's computer over the network, which only `mbl-worker` can do today (`--mac`) and is to be built into the node in 3.7.0. `mbl-worker` also reaches the server from outside the home network over HTTPS; a node does not get that, Tailscale does the same (decided 2027-01-01).
+- **3.7.0: automatic quality goes up again** (decided 2027-01-01) when playback has gone well for a while, without swinging back and forth. Today it only goes down. First find out what the phone and TV apps do by themselves, then give them the same.
 
 - **[user]** Docker is on its way out (the user, 2026-12-27), so its images get no more work: `gosu` may
   drop the groups `/dev/dri` needs. Decide what happens to `packaging/docker` and its handbook page.
