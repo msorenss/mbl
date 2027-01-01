@@ -2649,6 +2649,7 @@ dependencies = [
  "axum",
  "clap",
  "dunce",
+ "mbl-analysis",
  "mbl-auth",
  "mbl-core",
  "mbl-parser",

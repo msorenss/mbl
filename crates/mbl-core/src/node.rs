@@ -175,6 +175,30 @@ pub enum NodeCommand {
     Transcode {
         pairing_code: Option<String>,
     },
+    /// Takes subtitles out of a film in a shared folder, answered with [`NodeSubtitles`].
+    #[serde(rename_all = "camelCase")]
+    Subtitles {
+        library: i64,
+        path: String,
+        /// Stream numbers in the file, given as WebVTT.
+        tracks: Vec<u32>,
+        /// The codec of the one track: give it as ASS with its styles instead.
+        #[serde(default)]
+        styled: Option<String>,
+        /// Also where people speak.
+        #[serde(default)]
+        speech: bool,
+    },
+}
+
+/// Subtitles that a node took out of a film on its own disk.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NodeSubtitles {
+    /// Stream number and text.
+    pub tracks: Vec<(u32, String)>,
+    /// Packed like the server's own speech map.
+    #[serde(default)]
+    pub speech: Option<Vec<u8>>,
 }
 
 /// Scheme of part paths that live on a storage node: `mblnode://<nodeId>/<remoteLibraryId>/<path>`.

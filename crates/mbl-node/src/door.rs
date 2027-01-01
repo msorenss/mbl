@@ -7,6 +7,7 @@
 
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -17,7 +18,11 @@ use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use mbl_core::folders::list_dirs;
-use mbl_core::{NODE_QUESTION, NodeCommand, NodeInvitation};
+use mbl_core::{NODE_QUESTION, NodeCommand, NodeInvitation, NodeSubtitles, PartId};
+use mbl_stream::subtitles::{
+    SubtitleFormat, SubtitleSource, cached_vtt_path, extract_embedded_vtt,
+    extract_or_convert_subtitle,
+};
 use serde_json::json;
 use tokio::sync::{Mutex as Turn, Notify};
 use tracing::{info, warn};
@@ -204,16 +209,26 @@ async fn command(State(door): State<Door>, headers: HeaderMap, body: Bytes) -> R
     let word = |name: &str| headers.get(name).and_then(|v| v.to_str().ok()).unwrap_or_default();
     let shared = door.0.shared.read().unwrap_or_else(|e| e.into_inner()).clone();
     let expires = word("x-mbl-expires").parse().unwrap_or(0);
-    if !shared.is_some_and(|s| {
+    let Some(shared) = shared.filter(|s| {
         let now = mbl_core::time::now_ms();
         mbl_auth::verify_node_command(&s.secret, &body, expires, word("x-mbl-signature"), now)
-    }) {
+    }) else {
         return refuse(StatusCode::FORBIDDEN, "not signed by this node's server");
-    }
+    };
     let command = match serde_json::from_slice(&body) {
         Ok(command) => command,
         Err(error) => return refuse(StatusCode::BAD_REQUEST, error),
     };
+    // Changes nothing, and can take minutes: the others do not wait for it.
+    if let NodeCommand::Subtitles { library, path, tracks, styled, speech } = command {
+        let film = tokio::task::spawn_blocking(move || {
+            crate::confined_path(&shared.libraries, library, &path)
+        });
+        let Ok(Some(film)) = film.await else {
+            return refuse(StatusCode::NOT_FOUND, "the film is not shared");
+        };
+        return subtitles(&door.0.ffmpeg, &film, &tracks, styled, speech).await;
+    }
     let _turn = door.0.turn.lock().await;
     let path = door.0.config_path.clone();
     if let NodeCommand::Transcode { pairing_code } = command {
@@ -236,6 +251,75 @@ async fn command(State(door): State<Door>, headers: HeaderMap, body: Bytes) -> R
         Ok(Err(error)) => refuse(StatusCode::UNPROCESSABLE_ENTITY, format!("{error:#}")),
         Err(error) => refuse(StatusCode::INTERNAL_SERVER_ERROR, error),
     }
+}
+
+/// Reads the film once, from the disk. When the server hangs up, FFmpeg stops.
+async fn subtitles(
+    ffmpeg: &Path,
+    film: &Path,
+    tracks: &[u32],
+    styled: Option<String>,
+    speech: bool,
+) -> Response {
+    let works = tokio::process::Command::new(ffmpeg)
+        .arg("-version")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .await;
+    if !works.is_ok_and(|status| status.success()) {
+        return refuse(StatusCode::NOT_IMPLEMENTED, "this computer has no FFmpeg");
+    }
+    let began = Instant::now();
+    info!(tracks = tracks.len(), speech, "taking the subtitles out of a film");
+    match take_out(ffmpeg, film, tracks, styled, speech).await {
+        Ok(found) => {
+            info!(seconds = began.elapsed().as_secs(), "the subtitles are ready");
+            Json(found).into_response()
+        }
+        Err(error) => {
+            warn!(error = %format!("{error:#}"), "cannot take out the subtitles");
+            refuse(StatusCode::UNPROCESSABLE_ENTITY, format!("{error:#}"))
+        }
+    }
+}
+
+async fn take_out(
+    ffmpeg: &Path,
+    film: &Path,
+    tracks: &[u32],
+    styled: Option<String>,
+    speech: bool,
+) -> anyhow::Result<NodeSubtitles> {
+    let folder = tempfile::tempdir()?;
+    // Everything in this folder is about one film.
+    let part = PartId(0);
+    let mut found = NodeSubtitles::default();
+    if let Some(codec) = styled {
+        for &track in tracks {
+            let (media_path, codec) = (film.to_owned(), codec.clone());
+            let source = SubtitleSource::Embedded { media_path, stream_index: track, codec };
+            let format = SubtitleFormat::Ass;
+            let text =
+                extract_or_convert_subtitle(folder.path(), ffmpeg, part, track, &source, format)
+                    .await?;
+            found.tracks.push((track, tokio::fs::read_to_string(text).await?));
+        }
+        return Ok(found);
+    }
+    let mut detector = mbl_analysis::subsync::SpeechDetector::new();
+    let mut feed = |chunk: &[u8]| detector.feed(chunk);
+    let audio: Option<&mut mbl_stream::subtitles::AudioSink<'_>> =
+        if speech { Some(&mut feed) } else { None };
+    extract_embedded_vtt(folder.path(), ffmpeg, part, film, tracks, audio).await?;
+    for &track in tracks {
+        let text = cached_vtt_path(folder.path(), part, track);
+        found.tracks.push((track, tokio::fs::read_to_string(text).await?));
+    }
+    let heard = detector.finish();
+    found.speech = (!heard.is_empty()).then(|| mbl_analysis::subsync::pack_speech(&heard));
+    Ok(found)
 }
 
 /// Pairs as a transcode worker too, or stops being one.
@@ -274,7 +358,9 @@ fn obey(config_path: &Path, command: NodeCommand) -> anyhow::Result<(serde_json:
             anyhow::ensure!(config.remove_library(id), "the folder is not shared");
             json!({})
         }
-        NodeCommand::Browse { .. } | NodeCommand::Transcode { .. } => json!({}),
+        NodeCommand::Browse { .. }
+        | NodeCommand::Transcode { .. }
+        | NodeCommand::Subtitles { .. } => json!({}),
     };
     config.save(config_path)?;
     Ok((answer, true))

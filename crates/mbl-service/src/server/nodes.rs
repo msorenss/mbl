@@ -15,8 +15,8 @@ use mbl_core::{
     Actor, Error, FoundNode, LibraryId, LibraryKind, NODE_PORT, NODE_QUESTION,
     NodeCatalogSyncRequest, NodeCatalogSyncResponse, NodeCommand, NodeFileRef,
     NodeHandoverResponse, NodeId, NodeInvitation, NodePairRequest, NodePairResponse,
-    NodeProbeUpload, NodeProbeUploadResponse, Result, WorkerId, node_library_root, parse_node_path,
-    time::now_ms,
+    NodeProbeUpload, NodeProbeUploadResponse, NodeSubtitles, Result, WorkerId, node_library_root,
+    parse_node_path, time::now_ms,
 };
 use mbl_db::Db;
 use mbl_db::repo::libraries::LibrariesRepo;
@@ -256,6 +256,55 @@ pub async fn local_subtitle(
         Err(error) => Err(error),
         Ok(()) => Ok(to),
     }
+}
+
+/// Sends a signed command to a node.
+async fn send_command(
+    db: &Db,
+    id: NodeId,
+    command: &NodeCommand,
+) -> Result<reqwest::Result<reqwest::Response>> {
+    let node = nodes::get_node(db, id).await?.ok_or(Error::NotFound)?;
+    let secret = nodes::node_stream_secret(db, id).await?.ok_or(Error::NotFound)?;
+    let body = serde_json::to_vec(command).map_err(Error::internal)?;
+    let expires = now_ms() + 60_000;
+    let signature = mbl_auth::sign_node_command(secret.as_bytes(), &body, expires);
+    Ok(node_client()
+        .post(format!("{}/command", node.base_url))
+        .timeout(Duration::from_secs(match command {
+            // Turning on transcoding tests the graphics card first.
+            NodeCommand::Transcode { pairing_code: Some(_) } => 120,
+            // Reads a whole film, perhaps a very large one on a slow disk.
+            NodeCommand::Subtitles { .. } => 1800,
+            _ => 15,
+        }))
+        .header("x-mbl-expires", expires)
+        .header("x-mbl-signature", signature)
+        .header(reqwest::header::CONTENT_TYPE, "application/json")
+        .body(body)
+        .send()
+        .await)
+}
+
+/// Lets the node take `tracks` out of a film on its own disk, so that only the text goes over
+/// the network. With `styled`, the codec, one track comes as ASS. `None` when the node cannot:
+/// it is from before 3.6.4 or has no FFmpeg.
+pub async fn node_subtitles(
+    db: &Db,
+    node_path: &str,
+    tracks: Vec<u32>,
+    styled: Option<String>,
+    speech: bool,
+) -> Result<Option<NodeSubtitles>> {
+    let (id, library, path) = parse_node_path(node_path).ok_or(Error::NotFound)?;
+    let command = NodeCommand::Subtitles { library, path: path.to_owned(), tracks, styled, speech };
+    let answer = send_command(db, id, &command).await?;
+    if let Ok(answer) = &answer
+        && matches!(answer.status().as_u16(), 400 | 404 | 501)
+    {
+        return Ok(None);
+    }
+    serde_json::from_value(node_answer(answer).await?).map(Some).map_err(Error::internal)
 }
 
 /// A copy of a node's music file or photo, to read a picture from. Gone when dropped.
@@ -530,25 +579,7 @@ impl RemoteNodeService {
         command: &NodeCommand,
     ) -> Result<serde_json::Value> {
         actor.require_admin()?;
-        let node = nodes::get_node(&self.db, id).await?.ok_or(Error::NotFound)?;
-        let secret = nodes::node_stream_secret(&self.db, id).await?.ok_or(Error::NotFound)?;
-        let body = serde_json::to_vec(command).map_err(Error::internal)?;
-        let expires = now_ms() + 60_000;
-        let signature = mbl_auth::sign_node_command(secret.as_bytes(), &body, expires);
-        let answer = node_client()
-            .post(format!("{}/command", node.base_url))
-            // Turning on transcoding tests the graphics card first.
-            .timeout(Duration::from_secs(match command {
-                NodeCommand::Transcode { pairing_code: Some(_) } => 120,
-                _ => 15,
-            }))
-            .header("x-mbl-expires", expires)
-            .header("x-mbl-signature", signature)
-            .header(reqwest::header::CONTENT_TYPE, "application/json")
-            .body(body)
-            .send()
-            .await;
-        node_answer(answer).await
+        node_answer(send_command(&self.db, id, command).await?).await
     }
 
     /// The folders in `path` on the node, or its drives.
