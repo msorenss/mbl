@@ -1,4 +1,4 @@
-MBL Media Server for Windows (v3.6.2)
+MBL Media Server for Windows (v3.6.3)
 =====================================
 
 MBL is a media server you run yourself: films, series, music, books, photos and

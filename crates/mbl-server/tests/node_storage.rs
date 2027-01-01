@@ -214,7 +214,13 @@ async fn a_waiting_node_is_added_and_given_folders_from_mbl() {
     let films = dir.path().join("films");
     make_clip(&films.join("Heat (1995)/Heat (1995).mp4")).await;
     let config = dir.path().join("node.json");
-    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+    // Free for both: Windows keeps ranges of UDP ports to itself that are open for TCP.
+    let free = std::iter::repeat_with(|| {
+        std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap()
+    })
+    .take(1000)
+    .find(|port| std::net::UdpSocket::bind(port).is_ok())
+    .unwrap();
     let stop = tokio_util::sync::CancellationToken::new();
     let node = tokio::spawn({
         let (config, stop) = (config.clone(), stop.clone());
@@ -700,6 +706,49 @@ async fn folders_go_into_a_chosen_library_and_leave_nothing_behind() {
     mbl_db::repo::nodes::delete_node_library(&pair.db, node, 2).await.unwrap();
     assert_eq!(pair.count("SELECT COUNT(*) FROM libraries").await, 1);
     assert_eq!(pair.count("SELECT COUNT(*) FROM media_items").await, 1);
+}
+
+/// A node goes on with the list it began with until every file in it is read. A folder added
+/// meanwhile is not in that list, and stays in the library it was put in all the same.
+#[tokio::test]
+async fn a_folder_added_while_the_node_reads_others_stays_in_its_library() {
+    let pair = Pair::new(|_| {}).await;
+    let node = pair.config.node_id;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    sqlx::query("UPDATE remote_nodes SET base_url = ? WHERE id = ?")
+        .bind(format!("http://{}", listener.local_addr().unwrap()))
+        .bind(node.0)
+        .execute(&pair.db.write)
+        .await
+        .unwrap();
+    let answer = || async { axum::Json(json!({"id": 9})) };
+    let commands = axum::Router::new().route("/command", axum::routing::post(answer));
+    tokio::spawn(async move { axum::serve(listener, commands).await });
+
+    let root = tempfile::tempdir().unwrap();
+    let library = mbl_db::repo::libraries::LibrariesRepo::new(pair.db.clone())
+        .insert("Mine", LibraryKind::Movie, &[root.path().to_str().unwrap().to_owned()], 1)
+        .await
+        .unwrap();
+    let share = json!({"name": "Films", "kind": "movie", "path": "D:/films", "libraryId": library});
+    let shares = format!("/api/v1/nodes/{}/libraries", node.0);
+    let shared = pair.app.call(Method::POST, &shares, Some(&pair.admin), Some(share)).await;
+    assert_eq!(shared.status, StatusCode::NO_CONTENT, "{}", shared.body);
+
+    let list = |folders: serde_json::Value| {
+        let list = serde_json::from_value(json!({"libraries": folders})).unwrap();
+        pair.services.nodes.sync_catalog(node, list)
+    };
+    let films = json!([{"remoteLibraryId": 9, "name": "Films", "kind": "movie", "itemCount": 0,
+                        "files": []}]);
+    list(json!([])).await.unwrap();
+    list(films).await.unwrap();
+    assert_eq!(pair.count("SELECT COUNT(*) FROM libraries").await, 1);
+    assert_eq!(pair.count("SELECT COUNT(*) FROM remote_node_library_links").await, 1);
+    // Once the node has named it, a list without it means that it is gone.
+    list(json!([])).await.unwrap();
+    assert_eq!(pair.count("SELECT COUNT(*) FROM remote_node_library_links").await, 0);
+    assert_eq!(pair.count("SELECT COUNT(*) FROM libraries").await, 1);
 }
 
 /// A connection that carries about 2.5 Mbit/s.
