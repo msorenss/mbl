@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [3.6.3] - 2027-01-01
+
 ### Added
 - **Folders on storage nodes in a library of your choice:** a folder can go into a library you already have instead of getting one of its own, also beside folders on the server and on other computers. **Change library** moves one that is already added; what was watched stays, and a film both had becomes one with two versions.
 - **Before you play:** the page of a film or an episode says **Remote library** when the file is on a storage node, and **Remote transcoding** when another computer is ready to convert it. What it says about playback follows the chosen quality now.

@@ -10,9 +10,9 @@ _Last changed: 2027-01-01, by Server._
 
 | | |
 |---|---|
-| Latest release | `v3.6.2` (2026-12-31) |
-| Next version | `3.6.3`, started: what the trials of 3.6.2 found |
-| Next free migration | `0078` (`0077` is in `fix/3.6.3`) |
+| Latest release | `v3.6.3` (2027-01-01) |
+| Next version | `3.7.0`, not started; what it holds is in [backlog.md](backlog.md). `3.6.4` first if the trials of 3.6.3 find faults |
+| Next free migration | `0078` |
 | Next free ADR, routes, MCP tools | see the folders; no numbers are reserved |
 | Locked | the karaoke and lyrics API as of `v3.6.1`: add fields, do not change or remove any, because the apps are being built on it |
 
@@ -20,7 +20,7 @@ _Last changed: 2027-01-01, by Server._
 
 | Session | Owns | Doing now | Branch |
 |---|---|---|---|
-| Server | server, web, releases of this repository; keeps this page | folders on storage nodes in a chosen library, films on slow connections to a node, help for Tailscale HTTPS, faults from the trials of 3.6.2 | `fix/3.6.3` |
+| Server | server, web, releases of this repository; keeps this page | the trials of 3.6.3: nodes, Tailscale, Funnel, email | none |
 | Android | the apps for phone, TV and Quest (MBL-Android) | the apps' part of 3.6.1: one karaoke button at a time, new texts, `placedMs` | local in MBL-Android |
 | Pi A | trials and parts for the Raspberry Pi with an NPU | nothing in progress | none |
 | Pi B | trials and parts for the second Raspberry Pi | nothing in progress | none |
