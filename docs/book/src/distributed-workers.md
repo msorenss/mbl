@@ -6,20 +6,26 @@ A small server such as a Raspberry Pi 5 can let another computer do the heavy wo
 
 1. [Install the program](#install-it) on a computer with a graphics card or a fast processor.
 2. In MBL, open *Administration → Hardware & transcoding → Workers & nodes*, choose **Add computer** and press **Add**. Close the folder dialog if you do not want to share anything from it.
-3. Press **Let it convert video** on the computer's card. MBL tests its graphics card first, which can take a minute. The computer then also stands under *Transcode workers*.
+3. Turn on **Transcoding** on the computer's card. MBL tests its graphics card first, which can take a minute. The computer then also stands under *Transcode workers*.
 
-**Stop converting video** ends it; the computer's folders stay.
+Turn **Transcoding** off to end it; the computer's folders stay.
 
 How it works:
 
 1. When playback needs a video encode and a computer with a matching encoder is free, the server hands the job over instead of encoding itself. Playback looks the same to the client. Hardware encoders (NVENC, QSV, VAAPI, AMF) go first. A computer that can only use its processor gets work when the server has no graphics card of its own.
-2. The computer reads the source through a signed, expiring URL and uploads the result as it is produced. This works for films on storage nodes too.
+2. The computer reads the source through a signed, expiring URL and uploads the result as it is produced. This works for films on storage nodes too. A storage node reads its own films straight from its disk, so only the result crosses the network, and its films go to it first when several computers are free.
 3. If it fails, is removed or stops answering for 15 seconds, the server continues the stream itself from the next segment.
 4. **Pause while gaming:** with an NVIDIA card, an idle computer whose card is at least 60 % busy shows *Paused for gaming* and gets no new jobs; new streams are encoded on the server. Running jobs continue.
+
+The page of a film shows **Remote library** when its file is on a storage node and **Remote transcoding** when another computer is ready to convert it at the chosen quality.
+
+A film that plays without converting is sent whole, so a slow connection to the node makes it stop to buffer. A network cable helps most. With **Transcoding** on, MBL measures the connection before the film starts when **Quality** is *Automatic*, and lets the node convert a film that is too heavy for it. You can also choose a lower quality yourself.
 
 Not handed over: streams where the video is copied, burned-in text subtitles, Live TV and DVR.
 
 ## `mbl-worker`: converting only
+
+> `mbl-worker` goes away in 3.7.0. Use a storage node for a new computer: its **Transcoding** switch does the same without a terminal. Workers that are already paired go on working.
 
 For a computer that is to be set up in a terminal, or that only reaches the server over HTTPS. Create a one-time code under *Workers & nodes* → **Pair transcode worker**. It looks like `W-XXXX-XXXX`, is valid for 15 minutes and works once. Then, on a computer with the `mbl-worker` package for Debian:
 
@@ -42,8 +48,8 @@ The configuration is stored in `%ProgramData%\MBL\worker.json` unless `--config`
 ## Storage Nodes (`mbl-node`)
 
 A storage node shares media folders on another machine (Windows or Linux) with the MBL server.
-Each folder appears in MBL as an ordinary library named `<folder> (<node>)`, with metadata,
-watch state and permissions like any other library. Files stay on the node; the server reads them
+Each folder gets a library of its own in MBL, named `<folder> (<node>)`, or goes into one you already
+have, with metadata, watch state and permissions like any other library. Files stay on the node; the server reads them
 through the node when someone watches.
 
 ### Install it
@@ -63,10 +69,14 @@ also after a restart.
 
 1. In MBL, open *Administration → Hardware & transcoding → Workers & nodes* and choose **Add
    computer**. The computer is in the list; press **Add**.
-2. Choose a folder on it, a name and what it holds. The library appears within a minute and fills
-   up while the node reads its files.
-3. More folders: **Add folder** on the node's card. ✕ after a folder removes it and its
-   library from MBL; no files are deleted.
+2. Choose a folder on it and what it holds. Under **Library**, choose a new library and its name, or
+   one you already have with the same kind of content: several folders, on several computers and on
+   the server itself, can be in one library. The titles appear within a minute and go on coming
+   while the node reads its files.
+3. More folders: **Add folder** on the node's card. **Change library** moves a folder that has a
+   library of its own into another one. What was watched stays, and a film both had becomes one with
+   two versions. ✕ after a folder removes it and its titles from MBL, and the library too when
+   nothing else is in it; no files are deleted.
 
 The node waits to be added for an hour after it was installed or started, and only for a server on
 its own network. After that, restart the computer (or the service *MBL Storage Node*, on Linux

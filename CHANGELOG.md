@@ -4,7 +4,25 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **Folders on storage nodes in a library of your choice:** a folder can go into a library you already have instead of getting one of its own, also beside folders on the server and on other computers. **Change library** moves one that is already added; what was watched stays, and a film both had becomes one with two versions.
+- **Before you play:** the page of a film or an episode says **Remote library** when the file is on a storage node, and **Remote transcoding** when another computer is ready to convert it. What it says about playback follows the chosen quality now.
+- **Automatic quality looks at the connection to a storage node** before the film starts. If it is too slow for the original and that computer can convert video, the film starts at a quality the connection can carry, instead of stopping to buffer first.
+
+### Changed
+- **Transcoding on a storage node** is now a switch on the computer's card, in place of the button **Let it convert video**.
+
+### Deprecated
+- **`mbl-worker`** goes away in 3.7.0, with **Pair transcode worker** in the web app. A storage node converts video too, without a terminal. Workers that are already paired go on working.
+
 ### Fixed
+- **Films on a storage node that converts video itself** are read from that computer's own disk. They went over the network to the server and back again first, which made them stop to buffer on a slow connection. Update MBL on that computer too.
+- **A removed folder on a storage node** no longer comes back as a library when the node was still reading its files.
+- **A film that is slow to start** gets 30 seconds instead of 15 before MBL gives up, for a disk that sleeps or a storage node.
+- **The server's log says why** something answered 503, and what another service such as TMDB answered when a job fails.
+- **API keys for TMDB and MDBList** are left out of error texts when those services cannot be reached.
+- **Tailscale HTTPS:** the help on the HTTPS page shows what is in place and what is left, says that MagicDNS and HTTPS certificates are turned on on Tailscale's website and not in its app, and has the line that installs Tailscale on Linux, with a copy button that works before HTTPS is on.
+- **Tailscale in a container** on the same computer is noticed: a second one cannot start beside it, and MBL says so instead of asking for a restart. The line for Linux waits until Tailscale has started.
 - **Single sign-on handbook:** realm roles from Keycloak need **Add to userinfo**, or MBL never sees them; Pocket ID refuses an `http://` address of MBL unless told otherwise. Signing in is tested with real Keycloak and Pocket ID servers now.
 
 ## [3.6.2] - 2026-12-31
