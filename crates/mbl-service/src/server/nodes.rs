@@ -51,6 +51,9 @@ pub struct RemoteNodeService {
     /// with until every file in it is read. A node uses a folder's number again only after it
     /// was paired anew.
     removed: Arc<std::sync::Mutex<HashSet<(NodeId, i64)>>>,
+    /// Folders put in a library here that the node has not named yet. For the same reason, a list
+    /// without them does not mean that they are gone.
+    placed: Arc<std::sync::Mutex<HashSet<(NodeId, i64)>>>,
 }
 
 impl std::fmt::Debug for RemoteNodeService {
@@ -427,7 +430,13 @@ fn valid_rel_path(rel: &str) -> bool {
 
 impl RemoteNodeService {
     pub fn new(db: Arc<Db>) -> Self {
-        Self { db, scanner: None, placing: Arc::default(), removed: Arc::default() }
+        Self {
+            db,
+            scanner: None,
+            placing: Arc::default(),
+            removed: Arc::default(),
+            placed: Arc::default(),
+        }
     }
 
     /// Catalog import needs the scanner's write path.
@@ -586,6 +595,7 @@ impl RemoteNodeService {
             let folder = answer["id"].as_i64().ok_or_else(|| {
                 Error::Unavailable("The storage node did not say which folder it added.".into())
             })?;
+            self.placed.lock().unwrap_or_else(|e| e.into_inner()).insert((id, folder));
             nodes::link_library(&self.db, id, folder, library).await?;
         }
         Ok(())
@@ -681,7 +691,9 @@ impl RemoteNodeService {
                 .await?
             }
         };
-        self.removed.lock().unwrap_or_else(|e| e.into_inner()).retain(|(node, _)| *node != node_id);
+        for folders in [&self.removed, &self.placed] {
+            folders.lock().unwrap_or_else(|e| e.into_inner()).retain(|(node, _)| *node != node_id);
+        }
 
         Ok(NodePairResponse {
             node_id,
@@ -732,6 +744,10 @@ impl RemoteNodeService {
         {
             let removed = self.removed.lock().unwrap_or_else(|e| e.into_inner());
             req.libraries.retain(|l| !removed.contains(&(node_id, l.remote_library_id)));
+            let mut placed = self.placed.lock().unwrap_or_else(|e| e.into_inner());
+            for library in &req.libraries {
+                placed.remove(&(node_id, library.remote_library_id));
+            }
         }
         let node = nodes::get_node(&self.db, node_id).await?.ok_or(Error::NotFound)?;
         let (synced_libraries, total_items) =
@@ -820,7 +836,14 @@ impl RemoteNodeService {
             for (remote_library_id, library_id) in
                 nodes::linked_libraries(&self.db, node_id).await?
             {
-                if !req.libraries.iter().any(|l| l.remote_library_id == remote_library_id) {
+                let placed = self
+                    .placed
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .contains(&(node_id, remote_library_id));
+                if !placed
+                    && !req.libraries.iter().any(|l| l.remote_library_id == remote_library_id)
+                {
                     let root = node_library_root(node_id, remote_library_id);
                     if nodes::folder_has_files(&self.db, &root).await? {
                         self.scanner()?.forget_remote(library_id, &root).await?;
