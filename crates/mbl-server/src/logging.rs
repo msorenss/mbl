@@ -146,10 +146,12 @@ impl Visit for WebLogFields {
                 && value.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)))
         {
             self.details.insert(field.name().to_owned(), value.to_owned());
-        } else if field.name() == "npu_text" || (self.ai && AI_TEXT_FIELDS.contains(&field.name()))
+        } else if matches!(field.name(), "npu_text" | "service_answer")
+            || (self.ai && AI_TEXT_FIELDS.contains(&field.name()))
         {
             // What an NPU model said (a scene description, detected objects, heard speech), so
-            // an administrator can follow what it does. Shortened and without control characters.
+            // an administrator can follow what it does; or what another service answered a job.
+            // Shortened and without control characters.
             let text: String =
                 value.chars().map(|c| if c.is_control() { ' ' } else { c }).take(300).collect();
             self.details.insert(field.name().to_owned(), text);
@@ -231,7 +233,8 @@ mod tests {
                 if name == "kind" {
                     tracing::info!(target: "mbl::npu", kind = value, error = "secret", "job");
                 } else {
-                    tracing::info!(target: "mbl::npu", failure = value, "job");
+                    tracing::info!(target: "mbl::npu", failure = value,
+                        service_answer = Some("TMDB returned 500"), "job");
                 }
             });
             seen.extend(recent.npu_snapshot().into_iter().map(|entry| entry.details));
@@ -240,6 +243,7 @@ mod tests {
             |key: &str, value: &str| seen.iter().any(|d| d.get(key).is_some_and(|v| v == value));
         assert!(has("covered", "0.91") && has("fit", "2.50") && has("good", "false"));
         assert!(has("kind", "library.scan") && has("failure", "not_found"));
+        assert!(has("service_answer", "TMDB returned 500"));
         assert!(!has("kind", "C:/Films"));
         assert!(seen.iter().all(|d| !d.contains_key("song") && !d.contains_key("error")));
     }

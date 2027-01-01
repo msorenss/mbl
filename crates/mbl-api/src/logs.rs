@@ -100,15 +100,21 @@ pub(crate) async fn log_http(
             } else {
                 "info"
             };
+            let mut details = BTreeMap::from([(
+                "elapsed_ms".to_owned(),
+                started.elapsed().as_millis().to_string(),
+            )]);
+            if let Some(crate::error::FailureReason(reason)) = response.extensions().get()
+                && !reason.contains("://")
+            {
+                details.insert("reason".to_owned(), reason.chars().take(300).collect());
+            }
             state.recent_logs.record(ServerLogEntry {
                 timestamp_ms: mbl_core::time::now_ms(),
                 level: level.to_owned(),
                 target: "mbl_api::http".to_owned(),
                 message: format!("{method} {path} → {}", status.as_u16()),
-                details: BTreeMap::from([(
-                    "elapsed_ms".to_owned(),
-                    started.elapsed().as_millis().to_string(),
-                )]),
+                details,
             });
         }
     }

@@ -459,10 +459,9 @@ impl TmdbClient {
             if bearer {
                 req = req.bearer_auth(&self.config.api_key);
             }
-            let res = req
-                .send()
-                .await
-                .map_err(|e| Error::External(format!("TMDB request failed: {e}")))?;
+            let res = req.send().await.map_err(|e| {
+                Error::External(format!("TMDB request failed: {}", e.without_url()))
+            })?;
             let status = res.status();
             if status.as_u16() == 429 || status.is_server_error() {
                 attempt += 1;
@@ -481,7 +480,7 @@ impl TmdbClient {
             if !status.is_success() {
                 return Err(Error::External(format!("TMDB returned {status}")));
             }
-            break res.bytes().await.map_err(|e| Error::External(e.to_string()))?;
+            break res.bytes().await.map_err(|e| Error::External(e.without_url().to_string()))?;
         };
         let parsed = serde_json::from_slice(&body)
             .map_err(|e| Error::External(format!("unexpected TMDB response: {e}")))?;

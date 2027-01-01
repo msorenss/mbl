@@ -390,11 +390,14 @@ impl HlsSession {
     }
 
     async fn prepare_segment(&self, segment: u32) -> Result<()> {
-        tokio::time::timeout(self.segment_wait_timeout, async {
+        // A first start also opens the file, which a sleeping disk, a storage node or a slow
+        // encoder can make long. Nobody watches yet, so waiting beats giving up.
+        let wait = self.segment_wait_timeout * 2;
+        tokio::time::timeout(wait, async {
             loop {
                 for rendition in &self.base_pipeline.output.renditions {
-                    self.request_segment(&rendition.name, segment).await?;
-                    self.request_init(&rendition.name).await?;
+                    self.wait_for_segment(&rendition.name, segment, wait).await?;
+                    self.wait_for_init(&rendition.name, wait).await?;
                 }
                 let mut state = self.state.lock().await;
                 state.ensure_open()?;
@@ -506,6 +509,10 @@ impl HlsSession {
 
     /// Resolve `<rendition>/init.mp4`, waiting for FFmpeg to write it if needed.
     pub async fn request_init(&self, rendition: &str) -> Result<PathBuf> {
+        self.wait_for_init(rendition, self.segment_wait_timeout).await
+    }
+
+    async fn wait_for_init(&self, rendition: &str, wait: Duration) -> Result<PathBuf> {
         validate_rendition_name(rendition)?;
         let rendition_dir = self.dir.join(rendition);
         let init_path = rendition_dir.join("init.mp4").into_std_path_buf();
@@ -541,7 +548,7 @@ impl HlsSession {
             }
         }
 
-        let mut deadline = Instant::now() + self.segment_wait_timeout;
+        let mut deadline = Instant::now() + wait;
         loop {
             {
                 let mut st = self.state.lock().await;
@@ -559,7 +566,7 @@ impl HlsSession {
                         let start_seg = st.last_requested_segment;
                         st.restart_count = st.restart_count.saturating_add(1);
                         self.spawn_at_segment_locked(&mut st, start_seg).await?;
-                        deadline = Instant::now() + self.segment_wait_timeout;
+                        deadline = Instant::now() + wait;
                     } else if self.generated_playlist_start_ms.is_none()
                         && st.last_exit_failed
                         && st.last_spawn_at.elapsed() <= Duration::from_secs(5)
@@ -588,6 +595,15 @@ impl HlsSession {
     /// 3. Otherwise restart FFmpeg at `segment_num` (`-ss`, `-start_number n`).
     /// 4. If FFmpeg exits non-zero within 5 s, mark the backend bad and retry with the next fallback backend.
     pub async fn request_segment(&self, rendition: &str, segment_num: u32) -> Result<PathBuf> {
+        self.wait_for_segment(rendition, segment_num, self.segment_wait_timeout).await
+    }
+
+    async fn wait_for_segment(
+        &self,
+        rendition: &str,
+        segment_num: u32,
+        wait: Duration,
+    ) -> Result<PathBuf> {
         validate_rendition_name(rendition)?;
         let rendition_dir = self.dir.join(rendition);
         let seg_path = rendition_dir.join(format!("{segment_num}.m4s")).into_std_path_buf();
@@ -648,7 +664,7 @@ impl HlsSession {
             }
         }
 
-        let mut deadline = Instant::now() + self.segment_wait_timeout;
+        let mut deadline = Instant::now() + wait;
         loop {
             {
                 let mut st = self.state.lock().await;
@@ -669,7 +685,7 @@ impl HlsSession {
                     if std::mem::take(&mut st.remote_failover) {
                         st.restart_count = st.restart_count.saturating_add(1);
                         self.spawn_at_segment_locked(&mut st, segment_num).await?;
-                        deadline = Instant::now() + self.segment_wait_timeout;
+                        deadline = Instant::now() + wait;
                     } else if self.generated_playlist_start_ms.is_none()
                         && st.last_exit_failed
                         && st.last_spawn_at.elapsed() <= Duration::from_secs(5)
