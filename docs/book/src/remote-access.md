@@ -22,6 +22,14 @@ On Windows, Tailscale stops when nobody is signed in to Windows, although MBL ke
 
 If `tailscaled` listens on a socket of its own, set the environment variable `MBL_TAILSCALE_SOCKET` to its path for the MBL service.
 
+### TVs
+
+A TV at home needs no Tailscale: it is on the same network as the server. Give the app the server's ordinary address there, not the Tailscale one, which a device without Tailscale cannot open.
+
+- **Your own TV somewhere else:** install Tailscale on it from Google Play, sign in by scanning the code with your phone, and give the MBL app the server's Tailscale address.
+- **A TV where you cannot install it:** use [Tailscale Funnel](#tailscale-funnel).
+- **Chromecast** fetches the film itself, so it cannot use a Tailscale address either. Cast at home with MBL open at its ordinary address.
+
 ## Where a request comes from
 
 MBL sorts every request into one of three networks:
