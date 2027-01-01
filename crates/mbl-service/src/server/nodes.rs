@@ -1,6 +1,7 @@
 //! Remote Library Node service (M8.10, M8.11).
 //! Handles pairing codes, node registration, delta catalog sync, and smart handover.
 
+use std::collections::HashSet;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
@@ -11,10 +12,11 @@ use mbl_db::repo::nodes;
 use mbl_auth::hash_token;
 use mbl_core::folders::DirListing;
 use mbl_core::{
-    Actor, Error, FoundNode, LibraryKind, NODE_PORT, NODE_QUESTION, NodeCatalogSyncRequest,
-    NodeCatalogSyncResponse, NodeCommand, NodeFileRef, NodeHandoverResponse, NodeId,
-    NodeInvitation, NodePairRequest, NodePairResponse, NodeProbeUpload, NodeProbeUploadResponse,
-    Result, WorkerId, node_library_root, parse_node_path, time::now_ms,
+    Actor, Error, FoundNode, LibraryId, LibraryKind, NODE_PORT, NODE_QUESTION,
+    NodeCatalogSyncRequest, NodeCatalogSyncResponse, NodeCommand, NodeFileRef,
+    NodeHandoverResponse, NodeId, NodeInvitation, NodePairRequest, NodePairResponse,
+    NodeProbeUpload, NodeProbeUploadResponse, Result, WorkerId, node_library_root, parse_node_path,
+    time::now_ms,
 };
 use mbl_db::Db;
 use mbl_db::repo::libraries::LibrariesRepo;
@@ -42,6 +44,13 @@ pub const MAX_LIBRARY_FILES: usize = 250_000;
 pub struct RemoteNodeService {
     db: Arc<Db>,
     scanner: Option<Scanner>,
+    /// Held while a folder gets its library: the node can report a new folder before the server
+    /// has noted where an administrator wants it.
+    placing: Arc<tokio::sync::Mutex<()>>,
+    /// Folders removed here that the node may still name: it goes on with the list it began
+    /// with until every file in it is read. A node uses a folder's number again only after it
+    /// was paired anew.
+    removed: Arc<std::sync::Mutex<HashSet<(NodeId, i64)>>>,
 }
 
 impl std::fmt::Debug for RemoteNodeService {
@@ -85,6 +94,31 @@ fn node_client() -> &'static reqwest::Client {
             .build()
             .unwrap_or_default()
     })
+}
+
+/// Bits per second from a storage node to this server, measured on the file to be played. None
+/// when the node does not answer or the file is too small to tell.
+pub async fn measure_node_speed(url: &str) -> Option<u64> {
+    const ENOUGH: usize = 8 << 20;
+    const LONGEST: Duration = Duration::from_secs(2);
+    let range = format!("bytes=0-{}", ENOUGH - 1);
+    let request = node_client().get(url).header(reqwest::header::RANGE, range).send();
+    let answer = tokio::time::timeout(ANSWER_TIME, request).await.ok()?.ok()?;
+    let mut answer = answer.error_for_status().ok()?;
+    // The clock starts with the first bytes: a disk that sleeps is not a slow network.
+    tokio::time::timeout(ANSWER_TIME, answer.chunk()).await.ok()?.ok()??;
+    let began = tokio::time::Instant::now();
+    let mut read = 0;
+    while read < ENOUGH {
+        match tokio::time::timeout_at(began + LONGEST, answer.chunk()).await {
+            Ok(Ok(Some(chunk))) => read += chunk.len(),
+            Ok(Ok(None)) => break,
+            Ok(Err(_)) => return None,
+            Err(_) => return Some(read as u64 * 8_000 / LONGEST.as_millis() as u64),
+        }
+    }
+    let took = began.elapsed().as_micros().max(1) as u64;
+    (read >= 1 << 20).then(|| (read as u64).saturating_mul(8_000_000) / took)
 }
 
 async fn node_name(db: &Db, node_path: &str) -> String {
@@ -393,7 +427,7 @@ fn valid_rel_path(rel: &str) -> bool {
 
 impl RemoteNodeService {
     pub fn new(db: Arc<Db>) -> Self {
-        Self { db, scanner: None }
+        Self { db, scanner: None, placing: Arc::default(), removed: Arc::default() }
     }
 
     /// Catalog import needs the scanner's write path.
@@ -519,21 +553,72 @@ impl RemoteNodeService {
         serde_json::from_value(answer).map_err(Error::internal)
     }
 
-    /// Shares a folder on the node. Its library appears when the node has synced.
+    /// Whether `library` can take a folder of a storage node, and its kind.
+    async fn library_for_folder(&self, library: LibraryId) -> Result<LibraryKind> {
+        let libraries = LibrariesRepo::new((*self.db).clone());
+        let found = libraries.get(library).await?.ok_or(Error::NotFound)?;
+        if libraries.is_dvr(library).await? {
+            return Err(Error::Conflict(
+                "The recording library's location is managed by DVR".into(),
+            ));
+        }
+        Ok(found.kind)
+    }
+
+    /// Shares a folder on the node, in `library` or a new one. Its titles appear when the node
+    /// has synced.
     pub async fn share_folder(
         &self,
         actor: &Actor,
         id: NodeId,
         name: String,
-        kind: LibraryKind,
+        mut kind: LibraryKind,
         path: String,
+        library: Option<LibraryId>,
     ) -> Result<()> {
-        self.command(actor, id, &NodeCommand::Share { name, kind, path }).await.map(drop)
+        actor.require_admin()?;
+        if let Some(library) = library {
+            kind = self.library_for_folder(library).await?;
+        }
+        let _placing = self.placing.lock().await;
+        let answer = self.command(actor, id, &NodeCommand::Share { name, kind, path }).await?;
+        if let Some(library) = library {
+            let folder = answer["id"].as_i64().ok_or_else(|| {
+                Error::Unavailable("The storage node did not say which folder it added.".into())
+            })?;
+            nodes::link_library(&self.db, id, folder, library).await?;
+        }
+        Ok(())
+    }
+
+    /// Puts a shared folder with its titles into another library of the same kind.
+    pub async fn move_folder(
+        &self,
+        actor: &Actor,
+        id: NodeId,
+        folder: i64,
+        library: LibraryId,
+    ) -> Result<()> {
+        actor.require_admin()?;
+        let kind = self.library_for_folder(library).await?;
+        let _placing = self.placing.lock().await;
+        let from = nodes::linked_library(&self.db, id, folder).await?.ok_or(Error::NotFound)?;
+        if self.library_for_folder(from).await? != kind {
+            return Err(Error::Validation(
+                "The folder can only go into a library with the same kind of content.".into(),
+            ));
+        }
+        nodes::move_folder(&self.db, id, folder, library).await?;
+        tracing::info!(node_id = id.0, folder, library_id = library.0, "storage node folder moved");
+        self.scanner()?.library_changed(library);
+        Ok(())
     }
 
     /// Stops sharing a folder on the node and deletes its library.
     pub async fn unshare_folder(&self, actor: &Actor, id: NodeId, folder: i64) -> Result<()> {
         self.command(actor, id, &NodeCommand::Unshare { id: folder }).await?;
+        let _placing = self.placing.lock().await;
+        self.removed.lock().unwrap_or_else(|e| e.into_inner()).insert((id, folder));
         nodes::delete_node_library(&self.db, id, folder).await
     }
 
@@ -596,6 +681,7 @@ impl RemoteNodeService {
                 .await?
             }
         };
+        self.removed.lock().unwrap_or_else(|e| e.into_inner()).retain(|(node, _)| *node != node_id);
 
         Ok(NodePairResponse {
             node_id,
@@ -641,8 +727,12 @@ impl RemoteNodeService {
     pub async fn sync_catalog(
         &self,
         node_id: NodeId,
-        req: NodeCatalogSyncRequest,
+        mut req: NodeCatalogSyncRequest,
     ) -> Result<NodeCatalogSyncResponse> {
+        {
+            let removed = self.removed.lock().unwrap_or_else(|e| e.into_inner());
+            req.libraries.retain(|l| !removed.contains(&(node_id, l.remote_library_id)));
+        }
         let node = nodes::get_node(&self.db, node_id).await?.ok_or(Error::NotFound)?;
         let (synced_libraries, total_items) =
             nodes::sync_node_libraries(&self.db, node_id, &req.libraries).await?;
@@ -665,6 +755,15 @@ impl RemoteNodeService {
             ))
             .map_err(|_| Error::Validation(format!("unknown library kind '{}'", lib.kind)))?;
             let root = node_library_root(node_id, lib.remote_library_id);
+            let placing = self.placing.lock().await;
+            if self
+                .removed
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .contains(&(node_id, lib.remote_library_id))
+            {
+                continue;
+            }
             let library_id = match nodes::linked_library(&self.db, node_id, lib.remote_library_id)
                 .await?
             {
@@ -679,6 +778,7 @@ impl RemoteNodeService {
                     id
                 }
             };
+            drop(placing);
             let listing: Vec<RemoteFile> = files
                 .iter()
                 .filter(|f| valid_rel_path(&f.path))
@@ -722,7 +822,11 @@ impl RemoteNodeService {
             {
                 if !req.libraries.iter().any(|l| l.remote_library_id == remote_library_id) {
                     let root = node_library_root(node_id, remote_library_id);
-                    self.scanner()?.forget_remote(library_id, &root).await?;
+                    if nodes::folder_has_files(&self.db, &root).await? {
+                        self.scanner()?.forget_remote(library_id, &root).await?;
+                    } else {
+                        nodes::delete_node_library(&self.db, node_id, remote_library_id).await?;
+                    }
                 }
             }
         }

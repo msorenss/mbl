@@ -3,13 +3,13 @@
 
 use axum::extract::{DefaultBodyLimit, Path as AxumPath, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
-use axum::routing::{delete, get, post, put};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use mbl_core::folders::DirListing;
 use mbl_core::{
-    Error, FoundNode, ItemId, LibraryKind, NodeCatalogSyncRequest, NodeCatalogSyncResponse,
-    NodeHandoverResponse, NodeId, NodePairRequest, NodePairResponse, NodeProbeUpload,
-    NodeProbeUploadResponse,
+    Error, FoundNode, ItemId, LibraryId, LibraryKind, NodeCatalogSyncRequest,
+    NodeCatalogSyncResponse, NodeHandoverResponse, NodeId, NodePairRequest, NodePairResponse,
+    NodeProbeUpload, NodeProbeUploadResponse,
 };
 use mbl_db::repo::nodes::{RemoteNodeLibraryRow, RemoteNodeRow};
 use serde::{Deserialize, Serialize};
@@ -40,6 +40,16 @@ pub struct ShareNodeFolder {
     pub kind: LibraryKind,
     /// The folder on the node's computer.
     pub path: String,
+    /// Put it in this library, whose kind then counts instead of `kind`. Without it the folder
+    /// gets a library of its own.
+    #[serde(default)]
+    pub library_id: Option<LibraryId>,
+}
+
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MoveNodeFolder {
+    pub library_id: LibraryId,
 }
 
 #[derive(Debug, Clone, Deserialize, ToSchema)]
@@ -67,7 +77,7 @@ pub fn router() -> Router<AppState> {
             post(upload_probes).layer(DefaultBodyLimit::max(32 * 1024 * 1024)),
         )
         .route("/api/v1/nodes/{id}/libraries", get(list_libraries).post(share_folder))
-        .route("/api/v1/nodes/{id}/libraries/{folderId}", delete(unshare_folder))
+        .route("/api/v1/nodes/{id}/libraries/{folderId}", put(move_folder).delete(unshare_folder))
         .route("/api/v1/nodes/{id}/browse", get(browse_node))
         .route("/api/v1/nodes/{id}/transcoding", put(set_transcoding))
         .route("/api/v1/nodes/waiting", get(find_waiting).post(add_waiting))
@@ -333,7 +343,8 @@ async fn browse_node(
     Ok(Json(state.services.nodes.browse(&auth.actor, id, q.path).await?))
 }
 
-/// Shares a folder on a storage node. Its library appears within a minute.
+/// Shares a folder on a storage node, in a library of its own or an existing one. Its titles
+/// appear within a minute.
 #[utoipa::path(
     post,
     path = "/api/v1/nodes/{id}/libraries",
@@ -349,11 +360,37 @@ async fn share_folder(
     AxumPath(id): AxumPath<NodeId>,
     Json(req): Json<ShareNodeFolder>,
 ) -> Result<StatusCode, ApiError> {
-    state.services.nodes.share_folder(&auth.actor, id, req.name, req.kind, req.path).await?;
+    state
+        .services
+        .nodes
+        .share_folder(&auth.actor, id, req.name, req.kind, req.path, req.library_id)
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Stops sharing a folder on a storage node and deletes its library. No files are deleted.
+/// Puts a shared folder with its titles into another library of the same kind. The library it
+/// had goes, and what was watched stays. Only for a folder that is alone in its library.
+#[utoipa::path(
+    put,
+    path = "/api/v1/nodes/{id}/libraries/{folderId}",
+    operation_id = "move_node_folder",
+    params(("id" = i64, Path), ("folderId" = i64, Path)),
+    request_body = MoveNodeFolder,
+    responses((status = 204), (status = 403), (status = 404), (status = 409), (status = 422)),
+    security(("bearer_auth" = []))
+)]
+async fn move_folder(
+    AdminUser(auth): AdminUser,
+    State(state): State<AppState>,
+    AxumPath((id, folder)): AxumPath<(NodeId, i64)>,
+    Json(req): Json<MoveNodeFolder>,
+) -> Result<StatusCode, ApiError> {
+    state.services.nodes.move_folder(&auth.actor, id, folder, req.library_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Stops sharing a folder on a storage node and removes its titles, and its library when nothing
+/// else is in it. No files are deleted.
 #[utoipa::path(
     delete,
     path = "/api/v1/nodes/{id}/libraries/{folderId}",

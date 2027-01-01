@@ -3,12 +3,13 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock};
+use std::time::{Duration, Instant};
 use tokio::io::AsyncReadExt;
 
 use camino::Utf8PathBuf;
 use mbl_core::time::now_ms;
 use mbl_core::video_layout::{Packing, Projection, StereoMode};
-use mbl_core::{Actor, Error, ItemId, PartId, Result, StreamKind, UserId};
+use mbl_core::{Actor, Error, ItemId, NodeId, PartId, Result, StreamKind, UserId};
 use mbl_db::Db;
 use mbl_db::repo::libraries::LibrariesRepo;
 use mbl_db::repo::media;
@@ -231,6 +232,10 @@ pub struct PlaybackPreview {
     pub audio: StreamAction,
     pub subtitle: SubtitleDelivery,
     pub duration_ms: u64,
+    /// The file is on a storage node.
+    pub remote_library: bool,
+    /// Another computer is ready to convert the video. Which one does is settled at the start.
+    pub remote_transcoding: bool,
 }
 
 /// Client playback state reported to `POST /api/v1/playback/{session}/progress`.
@@ -325,6 +330,9 @@ pub struct PlaybackDiagnostics {
     pub transcode: Option<TranscodeDiagnostics>,
 }
 
+/// Bits per second from each storage node, and when that was measured.
+type NodeSpeeds = HashMap<NodeId, (Instant, Option<u64>)>;
+
 #[derive(Debug, Clone)]
 pub struct PlaybackService {
     db: Db,
@@ -340,6 +348,7 @@ pub struct PlaybackService {
     closing: Arc<AtomicBool>,
     bandwidth: Arc<mbl_remote::BandwidthManager>,
     public_url: Option<String>,
+    node_speeds: Arc<tokio::sync::Mutex<NodeSpeeds>>,
 }
 
 impl ActivityProbe for PlaybackService {
@@ -384,6 +393,7 @@ impl PlaybackService {
             closing: Arc::default(),
             bandwidth: Arc::new(mbl_remote::BandwidthManager::default()),
             public_url: None,
+            node_speeds: Arc::default(),
         }
     }
 
@@ -497,7 +507,7 @@ impl PlaybackService {
             Some(input) => input.resolve()?,
             None => DeviceProfile::builtin("chrome")?,
         };
-        let ctx = self.build_decision_context(&req).await;
+        let mut ctx = self.build_decision_context(&req).await;
         let (part, media_info, mut decision) = self.select_best_part(&req, &profile, &ctx).await?;
 
         if !actor.can_access_library(part.library_id) {
@@ -511,6 +521,11 @@ impl PlaybackService {
         let _ = verify_under_library_roots(&part.path, &lib.paths)?;
 
         validate_stream_selection(&req, &media_info)?;
+        if let Some(lighter) =
+            self.fit_node_connection(&req, &profile, &ctx, &part, &media_info, &lib.paths).await
+        {
+            (ctx, decision) = lighter;
+        }
         let audio_offset_ms =
             apply_audio_offset(&mut decision, &profile, &media_info, req.audio_offset_ms)?;
         let duration_ms = if media_info.duration_ms > 0 {
@@ -523,7 +538,12 @@ impl PlaybackService {
             reasons.push(format!("Audio synchronization: {} ms (audio encoded)", audio_offset_ms));
         }
 
+        let remote_transcoding =
+            self.converts_elsewhere(&decision, &ctx, &media_info, &lib.paths, None);
+
         Ok(PlaybackPreview {
+            remote_library: crate::stream::is_node_path(&part.path),
+            remote_transcoding,
             audio_offset_ms,
             item_id: part.item_id,
             part_id: part.id,
@@ -535,6 +555,94 @@ impl PlaybackService {
             subtitle: decision.subtitle,
             duration_ms,
         })
+    }
+
+    /// A decision the connection to the file's storage node can carry. In automatic quality a
+    /// film that is too heavy for it gets a lower bit rate from the start, when the node's own
+    /// computer can convert it: only then does less cross the network.
+    async fn fit_node_connection(
+        &self,
+        req: &PlaybackRequest,
+        profile: &DeviceProfile,
+        ctx: &DecisionContext,
+        part: &media::StreamPart,
+        media_info: &MediaInfo,
+        library_roots: &[String],
+    ) -> Option<(DecisionContext, Decision)> {
+        if req.max_bitrate.is_some() || media_info.primary_video().is_none() {
+            return None;
+        }
+        let (node, ..) = mbl_core::parse_node_path(&part.path)?;
+        let limited = |limit: u64| {
+            let limit = ctx.max_bitrate.map_or(limit, |known| known.min(limit));
+            let ctx = DecisionContext { max_bitrate: Some(limit), ..ctx.clone() };
+            let decision = decide(media_info, profile, &ctx);
+            (ctx, decision)
+        };
+        let url = crate::nodes::signed_node_file_url(&self.db, &part.path, 60).await.ok()?;
+        let possible = |ctx: &DecisionContext, decision: &Decision| {
+            self.converts_elsewhere(decision, ctx, media_info, library_roots, Some(&url))
+        };
+        // Measured only when something can be done about it.
+        let (lowest_ctx, lowest) = limited(NODE_STEPS[NODE_STEPS.len() - 1]);
+        if !possible(&lowest_ctx, &lowest) {
+            return None;
+        }
+        let speed = self.node_speed(node, &url).await?;
+        let now = decide(media_info, profile, ctx);
+        let limit = node_limit(speed, needed_bitrate(&now, media_info))?;
+        let (ctx, decision) = limited(limit);
+        if !possible(&ctx, &decision) {
+            return None;
+        }
+        tracing::info!(
+            node_id = node.0,
+            kbps = speed / 1000,
+            limit_kbps = limit / 1000,
+            "the connection to the storage node is too slow for the original; converting there"
+        );
+        Some((ctx, decision))
+    }
+
+    /// The measured speed of a node, from memory for two minutes. While something plays it is kept
+    /// for an hour: measuring would share the connection and take from the film.
+    async fn node_speed(&self, node: NodeId, url: &str) -> Option<u64> {
+        let mut speeds = self.node_speeds.lock().await;
+        let keep = Duration::from_secs(if self.playback_active() { 3600 } else { 120 });
+        if let Some((_, speed)) = speeds.get(&node).filter(|(at, _)| at.elapsed() < keep) {
+            return *speed;
+        }
+        let speed = crate::nodes::measure_node_speed(url).await;
+        speeds.insert(node, (Instant::now(), speed));
+        speed
+    }
+
+    /// Whether another computer would convert the video if it started now. With `beside`, a
+    /// file's address on a storage node, only that node's own computer counts.
+    fn converts_elsewhere(
+        &self,
+        decision: &Decision,
+        ctx: &DecisionContext,
+        media_info: &MediaInfo,
+        library_roots: &[String],
+        beside: Option<&str>,
+    ) -> bool {
+        let StreamAction::Transcode { codec, .. } = &decision.video else { return false };
+        let Some(remote) = self.stream.hls_manager().and_then(|hls| hls.remote()) else {
+            return false;
+        };
+        let Ok(codec) = codec.parse() else { return false };
+        // Text burned into the picture is done here.
+        let burns_text = matches!(
+            subtitle_op_for(decision, ctx.subtitle_index, media_info, library_roots),
+            Ok(SubtitleOp::BurnText { .. } | SubtitleOp::BurnTextFile { .. })
+        );
+        let has_gpu = ctx
+            .hw
+            .as_ref()
+            .and_then(|hw| hw.backend.parse::<Backend>().ok())
+            .is_some_and(Backend::is_gpu);
+        !burns_text && remote.can_convert(codec, has_gpu, beside)
     }
 
     /// Start a playback session: run the pure decision engine, create an HLS session when remuxing
@@ -550,7 +658,7 @@ impl PlaybackService {
             Some(input) => input.resolve()?,
             None => DeviceProfile::builtin("chrome")?,
         };
-        let ctx = self.build_decision_context(&req).await;
+        let mut ctx = self.build_decision_context(&req).await;
         if !mbl_playback::cast_profiles::modes(&profile.name).is_empty() {
             tracing::info!(profile = %profile.name, revision = mbl_playback::cast_profiles::REVISION,
                 "Server-owned Cast capability profile selected");
@@ -568,6 +676,11 @@ impl PlaybackService {
         let verified_path = verify_under_library_roots(&part.path, &lib.paths)?;
 
         validate_stream_selection(&req, &media_info)?;
+        if let Some(lighter) =
+            self.fit_node_connection(&req, &profile, &ctx, &part, &media_info, &lib.paths).await
+        {
+            (ctx, decision) = lighter;
+        }
         let audio_offset_ms =
             apply_audio_offset(&mut decision, &profile, &media_info, req.audio_offset_ms)?;
         let duration_ms = if media_info.duration_ms > 0 {
@@ -1993,6 +2106,30 @@ impl Drop for HlsStartup {
     }
 }
 
+/// Limits for a film that is too heavy for the connection to its storage node, in bit/s.
+const NODE_STEPS: [u64; 6] = [20_000_000, 12_000_000, 8_000_000, 4_000_000, 2_000_000, 1_000_000];
+
+/// What the decision sends per second on average.
+fn needed_bitrate(decision: &Decision, media_info: &MediaInfo) -> u64 {
+    match &decision.video {
+        StreamAction::Transcode { bitrate, .. } => *bitrate,
+        _ => media_info.bitrate.unwrap_or_else(|| {
+            media_info.size.saturating_mul(8_000) / media_info.duration_ms.max(1)
+        }),
+    }
+}
+
+/// The limit for a stream of `needed` bit/s over a connection of `speed`, or None when it fits.
+/// A film needs much more than its average at times, and a weak connection varies.
+fn node_limit(speed: u64, needed: u64) -> Option<u64> {
+    if needed.saturating_mul(3) / 2 <= speed {
+        return None;
+    }
+    let lowest = NODE_STEPS[NODE_STEPS.len() - 1];
+    let limit = NODE_STEPS.into_iter().find(|step| step * 3 / 2 <= speed).unwrap_or(lowest);
+    (limit < needed).then_some(limit)
+}
+
 /// Where playback starts: the first two seconds count as the beginning.
 fn start_position(ms: u64) -> u64 {
     if ms < 2_000 { 0 } else { ms }
@@ -2773,6 +2910,17 @@ mod hls_plan_tests {
 #[cfg(test)]
 mod start_helper_tests {
     use super::*;
+
+    #[test]
+    fn a_film_too_heavy_for_the_connection_to_its_node_is_limited() {
+        const M: u64 = 1_000_000;
+        assert_eq!(node_limit(900 * M, 80 * M), None);
+        assert_eq!(node_limit(12 * M, 8 * M), None);
+        assert_eq!(node_limit(11 * M, 8 * M), Some(4 * M));
+        assert_eq!(node_limit(13 * M, 25 * M), Some(8 * M));
+        assert_eq!(node_limit(M / 2, 25 * M), Some(M), "the lowest there is");
+        assert_eq!(node_limit(M / 2, M / 2), None, "nothing to win");
+    }
 
     fn info(container: &str) -> MediaInfo {
         serde_json::from_value(serde_json::json!({

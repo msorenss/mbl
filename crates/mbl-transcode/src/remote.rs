@@ -58,6 +58,7 @@ struct WorkerSlot {
     encoders: HashSet<(Backend, VideoCodec)>,
     max_jobs: u32,
     paused: bool,
+    node_url: Option<String>,
     outbox: Vec<WorkerMessage>,
     notify: Arc<Notify>,
 }
@@ -87,6 +88,18 @@ impl std::fmt::Debug for RemoteDispatcher {
     }
 }
 
+impl WorkerSlot {
+    /// Whether the input is a file on the storage node of this worker's own computer.
+    fn has_file(&self, input: &str) -> bool {
+        self.node_url
+            .as_deref()
+            .map(|url| url.trim_end_matches('/'))
+            .filter(|url| !url.is_empty())
+            .and_then(|url| input.strip_prefix(url))
+            .is_some_and(|rest| rest.starts_with("/files/"))
+    }
+}
+
 impl RemoteDispatcher {
     pub fn new(signer: SourceSigner) -> Self {
         Self { signer, inner: Mutex::default() }
@@ -110,6 +123,7 @@ impl RemoteDispatcher {
             encoders: HashSet::new(),
             max_jobs: 1,
             paused: false,
+            node_url: None,
             outbox: Vec::new(),
             notify: Arc::new(Notify::new()),
         });
@@ -117,6 +131,7 @@ impl RemoteDispatcher {
         slot.encoders = encoders;
         slot.max_jobs = req.max_jobs.clamp(1, 16);
         slot.paused = req.paused;
+        slot.node_url = req.node_url.clone();
         let notify = slot.notify.clone();
         // A job the worker no longer runs (crash, restart) has failed unless it was already settled.
         let active: HashSet<&str> = req.active_job_ids.iter().map(String::as_str).collect();
@@ -194,12 +209,15 @@ impl RemoteDispatcher {
 
     fn pick(
         inner: &Inner,
+        input: &str,
         codec: VideoCodec,
         renditions: usize,
         server_has_gpu: bool,
         now: Instant,
     ) -> Option<(WorkerId, Backend)> {
-        let mut best: Option<(WorkerId, Backend, usize)> = None;
+        // Hardware first, then the computer that has the film, then the one with the least to do.
+        type Rank = (bool, bool, std::cmp::Reverse<usize>);
+        let mut best: Option<(WorkerId, Backend, Rank)> = None;
         for (&id, slot) in &inner.workers {
             if slot.paused || now.saturating_duration_since(slot.last_seen) > WORKER_LOST_AFTER {
                 continue;
@@ -224,18 +242,29 @@ impl RemoteDispatcher {
                     .then_some(Backend::Software)
                 });
             let Some(backend) = backend else { continue };
-            let better = match best {
-                None => true,
-                Some((_, b, r)) => {
-                    (backend.is_gpu() && !b.is_gpu())
-                        || (backend.is_gpu() == b.is_gpu() && running < r)
-                }
-            };
-            if better {
-                best = Some((id, backend, running));
+            let rank = (backend.is_gpu(), slot.has_file(input), std::cmp::Reverse(running));
+            if best.as_ref().is_none_or(|(.., known)| rank > *known) {
+                best = Some((id, backend, rank));
             }
         }
         best.map(|(id, backend, _)| (id, backend))
+    }
+
+    /// Whether a worker could convert video to `codec` now, before there is a pipeline. With
+    /// `beside`, the address of a file on a storage node, only the node's own computer counts.
+    pub fn can_convert(
+        &self,
+        codec: VideoCodec,
+        server_has_gpu: bool,
+        beside: Option<&str>,
+    ) -> bool {
+        let inner = self.lock();
+        let input = beside.unwrap_or_default();
+        Self::pick(&inner, input, codec, 1, server_has_gpu, Instant::now()).is_some_and(
+            |(worker, _)| {
+                beside.is_none() || inner.workers.get(&worker).is_some_and(|s| s.has_file(input))
+            },
+        )
     }
 
     /// Whether some online worker could take this pipeline now.
@@ -246,6 +275,7 @@ impl RemoteDispatcher {
         let inner = self.lock();
         Self::pick(
             &inner,
+            pipeline.input.as_str(),
             codec,
             pipeline.output.renditions.len().max(1),
             pipeline.backend.is_gpu(),
@@ -264,8 +294,19 @@ impl RemoteDispatcher {
         };
         let job_id = new_job_id().ok()?;
         let mut inner = self.lock();
-        let (worker_id, backend) =
-            Self::pick(&inner, codec, renditions.len(), pipeline.backend.is_gpu(), Instant::now())?;
+        let (worker_id, backend) = Self::pick(
+            &inner,
+            pipeline.input.as_str(),
+            codec,
+            renditions.len(),
+            pipeline.backend.is_gpu(),
+            Instant::now(),
+        )?;
+        let node_source = inner
+            .workers
+            .get(&worker_id)
+            .is_some_and(|slot| slot.has_file(pipeline.input.as_str()))
+            .then(|| pipeline.input.to_string());
         let mut remote = pipeline.clone();
         remote.backend = backend;
         // The worker substitutes its own paths; never reveal server paths.
@@ -276,6 +317,7 @@ impl RemoteDispatcher {
         let job = WorkerJob {
             job_id: job_id.clone(),
             source_path: format!("/api/v1/stream/worker/source/{}?token={token}", part_id.0),
+            node_source,
             renditions: renditions.clone(),
             pipeline: pipeline_json,
         };
@@ -543,6 +585,7 @@ mod tests {
             max_jobs: 1,
             paused: false,
             active_job_ids: active.iter().map(|s| (*s).to_owned()).collect(),
+            node_url: None,
         }
     }
 
@@ -571,6 +614,33 @@ mod tests {
     }
 
     #[test]
+    fn a_film_on_a_storage_node_goes_to_its_own_computer() {
+        let d = dispatcher();
+        let gpu = [("nvenc", "h264")];
+        let node = |url: &str| WorkerPollRequest { node_url: Some(url.into()), ..poll(&gpu, &[]) };
+        let source_of = |id| match &d.take_messages(WorkerId(id))[0] {
+            WorkerMessage::Start { job } => job.node_source.clone(),
+            _ => panic!("start expected"),
+        };
+        for id in 1..=4 {
+            d.register_poll(WorkerId(id), &poll(&gpu, &[]));
+        }
+        d.register_poll(WorkerId(5), &node("http://n:8430/"));
+        d.register_poll(WorkerId(6), &node("http://n:84"));
+        let mut film = pipeline(&Utf8PathBuf::from("/t"));
+        film.input = "http://n:8430/files/1/a.mkv?exp=1&sig=s".into();
+        let beside = || d.can_convert(VideoCodec::H264, true, Some(film.input.as_str()));
+        assert!(beside());
+        assert_eq!(d.start(PartId(1), &film).unwrap().worker_id, WorkerId(5));
+        assert!(!beside(), "busy");
+        assert_eq!(source_of(5).as_deref(), Some(film.input.as_str()));
+        // That one is busy: another reads it through the server and never sees the address.
+        let other = d.start(PartId(1), &film).unwrap().worker_id;
+        assert_ne!(other, WorkerId(5));
+        assert_eq!(source_of(other.0), None);
+    }
+
+    #[test]
     fn a_worker_without_a_graphics_card_does_not_replace_the_servers() {
         let d = dispatcher();
         d.register_poll(WorkerId(1), &poll(&[("software", "h264")], &[]));
@@ -579,6 +649,8 @@ mod tests {
         assert!(!d.can_accept(&own_card));
         d.register_poll(WorkerId(2), &poll(&[("nvenc", "h264")], &[]));
         assert!(d.can_accept(&own_card));
+        assert!(d.can_convert(VideoCodec::H264, true, None));
+        assert!(!d.can_convert(VideoCodec::Av1, true, None));
         // A game starts there while its poll is still open.
         d.touch(WorkerId(2), true);
         assert!(!d.can_accept(&own_card));

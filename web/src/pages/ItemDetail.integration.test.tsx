@@ -260,3 +260,46 @@ it("offers no Cast to TV in the Windows app, which cannot cast", async () => {
   expect(document.body.textContent).toContain("Dark Matter");
   expect(document.body.textContent).not.toContain("Cast to TV");
 });
+
+it("says before playback what another computer has or does, and asks for the chosen quality", async () => {
+  const film = {
+    id: 1,
+    kind: "movie",
+    title: "Heat",
+    versions: [{ id: 3, parts: [{ id: 5, streams: [] }] }],
+    artwork: [],
+    watch: { viewOffsetMs: 0, viewCount: 0 },
+    genres: [],
+    studios: [],
+    people: [],
+    tags: [],
+    viewOffsetMs: 0,
+  };
+  const get = vi.spyOn(client, "GET").mockImplementation(async (path: string, init?: unknown) => {
+    const query = (init as { params?: { query?: { max_bitrate?: number } } })?.params?.query;
+    const data = path.endsWith("playback-preview")
+      ? {
+          method: query?.max_bitrate ? "transcode" : "directPlay",
+          reasons: [],
+          remoteLibrary: true,
+          remoteTranscoding: !!query?.max_bitrate,
+        }
+      : path === "/api/v1/items/{id}"
+        ? film
+        : undefined;
+    return { data, response: new Response() } as never;
+  });
+  dispose = render(() => createComponent(ItemDetail, {}), document.body);
+  await tick();
+  await tick();
+  expect(document.body.textContent).toContain("Remote library");
+  expect(document.body.textContent).not.toContain("Remote transcoding");
+  const quality = document.querySelector<HTMLSelectElement>("#quality-select");
+  if (!quality) throw new Error("no quality menu");
+  quality.value = "4000000";
+  quality.dispatchEvent(new Event("change", { bubbles: true }));
+  await tick();
+  await tick();
+  expect(get).toHaveBeenCalledWith("/api/v1/items/{id}/playback-preview", expect.anything());
+  expect(document.body.textContent).toContain("Remote transcoding");
+});

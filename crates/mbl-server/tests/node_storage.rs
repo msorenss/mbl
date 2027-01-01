@@ -29,7 +29,7 @@ async fn make_clip(path: &std::path::Path) {
 struct Pair {
     app: TestApp,
     db: mbl_db::Db,
-    _services: mbl_service::Services,
+    services: mbl_service::Services,
     admin: String,
     config: mbl_node::NodeConfigFile,
     files: tokio::task::JoinHandle<()>,
@@ -63,7 +63,7 @@ impl Pair {
         let router = mbl_node::file_router(&config).unwrap();
         let files = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
         let unreadable = Unreadable::default();
-        Self { app, db, _services: services, admin, config, files, unreadable }
+        Self { app, db, services, admin, config, files, unreadable }
     }
 
     async fn sync(&mut self) -> usize {
@@ -266,7 +266,15 @@ async fn a_waiting_node_is_added_and_given_folders_from_mbl() {
         .await
         .unwrap();
     assert_eq!(listing.entries.len(), 1, "{listing:?}");
-    let share = json!({"name": "Films", "kind": "movie", "path": listing.entries[0].path});
+    let own = mbl_db::repo::libraries::LibrariesRepo::new(db.clone());
+    let root = dir.path().join("server");
+    std::fs::create_dir(&root).unwrap();
+    let library = own
+        .insert("Mine", LibraryKind::Movie, &[root.to_str().unwrap().to_owned()], 1)
+        .await
+        .unwrap();
+    let share = json!({"name": "Films", "kind": "show", "path": listing.entries[0].path,
+                       "libraryId": library});
     let shares = format!("{base}/libraries");
     let shared = app.call(Method::POST, &shares, Some(&admin), Some(share.clone())).await;
     assert_eq!(shared.status, StatusCode::NO_CONTENT, "{}", shared.body);
@@ -287,10 +295,31 @@ async fn a_waiting_node_is_added_and_given_folders_from_mbl() {
         }
     };
     assert!(count("SELECT COUNT(*) FROM media_parts WHERE missing_since IS NULL").await);
+    // In the library that was chosen, and a scan of that one leaves the node's files alone.
+    assert!(count("SELECT COUNT(*) FROM libraries").await);
+    let tools = mbl_probe::FfTools::locate_ffprobe("").await.unwrap();
+    let scanner = mbl_scanner::Scanner::new(
+        db.clone(),
+        Some(tools),
+        mbl_core::events::EventBus::default(),
+        None,
+        1,
+    );
+    scanner.scan(library, &tokio_util::sync::CancellationToken::new(), |_| {}).await.unwrap();
+    assert!(count("SELECT COUNT(*) FROM media_parts WHERE missing_since IS NULL").await);
+    // What the node began to send before the folder was removed does not bring it back.
+    let late: mbl_core::NodeCatalogSyncRequest = serde_json::from_value(json!({"libraries": [
+        {"remoteLibraryId": 1, "name": "Films", "kind": "movie", "itemCount": 0, "files": []}
+    ]}))
+    .unwrap();
     let gone = app.call(Method::DELETE, &format!("{shares}/1"), Some(&admin), None).await;
     assert_eq!(gone.status, StatusCode::NO_CONTENT, "{}", gone.body);
+    nodes.sync_catalog(added.id, late).await.unwrap();
+    let names: Vec<String> =
+        sqlx::query_scalar("SELECT name FROM libraries").fetch_all(&db.read).await.unwrap();
+    assert_eq!(names, ["Mine"]);
     let left: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM libraries").fetch_one(&db.read).await.unwrap();
+        sqlx::query_scalar("SELECT COUNT(*) FROM media_items").fetch_one(&db.read).await.unwrap();
     assert_eq!(left, 0);
 
     // The same computer converts video too, with one press, and stops again.
@@ -501,6 +530,17 @@ async fn node_folder_becomes_a_playable_library() {
     let total = std::fs::metadata(&clip).unwrap().len();
     assert_eq!(relayed.headers[header::CONTENT_RANGE], format!("bytes 0-15/{total}").as_str());
 
+    let preview = app
+        .call(
+            Method::GET,
+            &format!("/api/v1/items/{item_id}/playback-preview?max_bitrate=300000"),
+            Some(&admin),
+            None,
+        )
+        .await;
+    assert_eq!(preview.body["remoteLibrary"], true, "{}", preview.body);
+    assert_eq!(preview.body["remoteTranscoding"], false, "{}", preview.body);
+
     // Transcoding reads the node file through a signed URL.
     let start = app
         .call(
@@ -562,4 +602,196 @@ async fn node_folder_becomes_a_playable_library() {
     assert!(
         mbl_node::sync_once(&config, &tools, &client, &mut Unreadable::default()).await.is_err()
     );
+}
+
+async fn put(pair: &Pair, folder: i64, library: i64) -> common::Res {
+    let path = format!("/api/v1/nodes/{}/libraries/{folder}", pair.config.node_id.0);
+    pair.app.call(Method::PUT, &path, Some(&pair.admin), Some(json!({"libraryId": library}))).await
+}
+
+/// Folders of one node share a library, move between libraries with what was watched, and take
+/// only their own titles along when they go.
+#[tokio::test]
+async fn folders_go_into_a_chosen_library_and_leave_nothing_behind() {
+    let share = tempfile::tempdir().unwrap();
+    let dirs = ["one", "two", "three"].map(|name| share.path().join(name));
+    make_clip(&dirs[0].join("Heat (1995)/Heat (1995).mp4")).await;
+    for (dir, film) in [(1, "Heat (1995)"), (1, "Ronin (1998)"), (2, "Alien (1979)")] {
+        let to = dirs[dir].join(film).join(format!("{film}.mp4"));
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        std::fs::copy(dirs[0].join("Heat (1995)/Heat (1995).mp4"), to).unwrap();
+    }
+    let mut pair = Pair::new(|config| {
+        for (dir, name) in dirs.iter().zip(["One", "Two", "Three"]) {
+            config.add_library(name, LibraryKind::Movie, dir).unwrap();
+        }
+    })
+    .await;
+    assert_eq!(pair.sync().await, 4);
+    let node = pair.config.node_id;
+    let shared = pair.db.clone();
+    let id = |name: &'static str| {
+        let db = shared.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>("SELECT id FROM libraries WHERE name = ?")
+                .bind(format!("{name} (test node)"))
+                .fetch_one(&db.read)
+                .await
+                .unwrap()
+        }
+    };
+    let (one, two) = (id("One").await, id("Two").await);
+    let folders = format!("/api/v1/nodes/{}/libraries", node.0);
+    let item = |library: i64, title: &'static str| {
+        let db = shared.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "SELECT id FROM media_items WHERE library_id = ? AND title = ?",
+            )
+            .bind(library)
+            .bind(title)
+            .fetch_one(&db.read)
+            .await
+            .unwrap()
+        }
+    };
+    let (heat, ronin) = (item(two, "Heat").await, item(two, "Ronin").await);
+    for film in [heat, ronin] {
+        sqlx::query(
+            "INSERT INTO watch_state (user_id, item_id, view_offset_ms, view_count, last_viewed_at)
+             VALUES (1, ?, 4000, 1, 1)",
+        )
+        .bind(film)
+        .execute(&pair.db.write)
+        .await
+        .unwrap();
+    }
+
+    // Two into One: Heat becomes one film with two versions, Ronin keeps its id.
+    let moved = put(&pair, 2, one).await;
+    assert_eq!(moved.status, StatusCode::NO_CONTENT, "{}", moved.body);
+    assert_eq!(pair.count("SELECT COUNT(*) FROM libraries").await, 2);
+    assert_eq!(item(one, "Ronin").await, ronin);
+    let kept = item(one, "Heat").await;
+    let versions: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM media_versions WHERE item_id = ?")
+        .bind(kept)
+        .fetch_one(&pair.db.read)
+        .await
+        .unwrap();
+    assert_eq!(versions, 2);
+    assert_eq!(pair.count("SELECT COUNT(*) FROM watch_state WHERE view_offset_ms = 4000").await, 2);
+    let rows = pair.app.call(Method::GET, &folders, Some(&pair.admin), None).await.body;
+    assert_eq!(rows[1]["libraryId"], one);
+    assert_eq!(rows[1]["libraryName"], "One (test node)");
+    assert_eq!([&rows[0]["movable"], &rows[2]["movable"]], [false, true]);
+    // Not out of a library it shares.
+    assert_eq!(put(&pair, 2, id("Three").await).await.status, StatusCode::CONFLICT);
+    // The next sync finds everything where it was put.
+    assert_eq!(pair.sync().await, 0);
+    assert_eq!(pair.missing().await, 0);
+    assert_eq!(pair.count("SELECT COUNT(*) FROM libraries").await, 2);
+
+    // The first folder goes: its copy of Heat with it, not the other's.
+    mbl_db::repo::nodes::delete_node_library(&pair.db, node, 1).await.unwrap();
+    assert_eq!(pair.count("SELECT COUNT(*) FROM media_parts").await, 3);
+    assert_eq!(pair.count("SELECT COUNT(*) FROM media_items").await, 3);
+    assert_eq!(item(one, "Heat").await, kept);
+    // The last one takes the library along.
+    mbl_db::repo::nodes::delete_node_library(&pair.db, node, 2).await.unwrap();
+    assert_eq!(pair.count("SELECT COUNT(*) FROM libraries").await, 1);
+    assert_eq!(pair.count("SELECT COUNT(*) FROM media_items").await, 1);
+}
+
+/// A connection that carries about 2.5 Mbit/s.
+async fn slow_way_to(node: &str) -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let node = node.trim_start_matches("http://").to_owned();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        while let Ok((client, _)) = listener.accept().await {
+            let node = tokio::net::TcpStream::connect(&node).await.unwrap();
+            let (mut from_client, mut to_client) = client.into_split();
+            let (mut from_node, mut to_node) = node.into_split();
+            tokio::spawn(async move { tokio::io::copy(&mut from_client, &mut to_node).await });
+            tokio::spawn(async move {
+                let mut piece = vec![0; 16 << 10];
+                while let Ok(read @ 1..) = from_node.read(&mut piece).await {
+                    if to_client.write_all(&piece[..read]).await.is_err() {
+                        break;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                }
+            });
+        }
+    });
+    address
+}
+
+/// In automatic quality a film that is too heavy for the connection to its node is converted
+/// there from the start, if that computer can.
+#[tokio::test]
+async fn a_slow_connection_to_the_node_lowers_the_automatic_quality() {
+    let share = tempfile::tempdir().unwrap();
+    let film = share.path().join("Heat (1995)/Heat (1995).mp4");
+    make_clip(&film).await;
+    let mut bytes = std::fs::read(&film).unwrap();
+    bytes.resize(3 << 20, 0);
+    std::fs::write(&film, bytes).unwrap();
+    let mut pair = Pair::new(|config| {
+        config.add_library("Movies", LibraryKind::Movie, share.path()).unwrap();
+    })
+    .await;
+    assert_eq!(pair.sync().await, 1);
+    // A heavier film than the clip is.
+    sqlx::query(
+        "UPDATE media_parts SET probe = json_set(probe, '$.bitrate', 20000000,
+         '$.streams[0].profile', 'High')",
+    )
+    .execute(&pair.db.write)
+    .await
+    .unwrap();
+    let item: i64 = sqlx::query_scalar("SELECT item_id FROM media_versions")
+        .fetch_one(&pair.db.read)
+        .await
+        .unwrap();
+    let preview = async |more: &str| {
+        let path = format!("/api/v1/items/{item}/playback-preview?profile=chrome{more}");
+        pair.app.call(Method::GET, &path, Some(&pair.admin), None).await.body
+    };
+    let slow = slow_way_to(&pair.config.base_url).await;
+    sqlx::query("UPDATE remote_nodes SET base_url = ?")
+        .bind(&slow)
+        .execute(&pair.db.write)
+        .await
+        .unwrap();
+    // Converting on the server would fetch all of the film just the same.
+    let original = preview("").await;
+    assert_eq!(original["method"], "directPlay", "{original}");
+
+    let workers = pair.services.workers.dispatcher().unwrap();
+    let ready = |node_url: Option<String>| {
+        workers.register_poll(
+            mbl_core::WorkerId(1),
+            &mbl_core::WorkerPollRequest {
+                encoders: vec![mbl_core::WorkerEncoder {
+                    backend: "nvenc".into(),
+                    codec: "h264".into(),
+                }],
+                max_jobs: 1,
+                paused: false,
+                active_job_ids: Vec::new(),
+                node_url,
+            },
+        );
+    };
+    ready(None);
+    assert_eq!(preview("").await["method"], "directPlay", "another computer");
+    ready(Some(slow));
+    let lighter = preview("").await;
+    assert_eq!(lighter["method"], "transcode", "{lighter}");
+    assert_eq!(lighter["remoteTranscoding"], true, "{lighter}");
+    assert!(lighter["video"]["bitrate"].as_u64().unwrap() <= 2_000_000, "{lighter}");
+    let chosen = preview("&max_bitrate=40000000").await;
+    assert_eq!(chosen["method"], "directPlay", "a chosen quality is kept: {chosen}");
 }

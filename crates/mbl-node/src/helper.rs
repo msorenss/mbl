@@ -1,9 +1,10 @@
 //! Converting video for the server as well: the transcode worker inside the node.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
-use mbl_worker::{DaemonOptions, Rejected, WorkerConfigFile, run_daemon};
+use mbl_worker::{DaemonOptions, LocalNode, Rejected, WorkerConfigFile, run_daemon};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
@@ -75,6 +76,17 @@ impl Helper {
     }
 }
 
+/// Lets the worker read the node's own films from the disk and not through the server.
+fn own_files(config_path: &Path) -> Option<LocalNode> {
+    let url = NodeConfigFile::load(config_path).ok()?.base_url;
+    let config_path = config_path.to_owned();
+    // Read for every film: folders come and go while the worker runs.
+    let find = move |address: &str| {
+        crate::file_of_address(&NodeConfigFile::load(&config_path).ok()?, address)
+    };
+    Some(LocalNode { url, find: Arc::new(find) })
+}
+
 async fn work(
     config_path: PathBuf,
     ffmpeg: PathBuf,
@@ -83,7 +95,10 @@ async fn work(
 ) {
     while !stop.is_cancelled() {
         let done = match DaemonOptions::detect(ffmpeg.clone()).await {
-            Ok(options) => run_daemon(worker.clone(), options, stop.clone()).await,
+            Ok(mut options) => {
+                options.node = own_files(&config_path);
+                run_daemon(worker.clone(), options, stop.clone()).await
+            }
             Err(error) => Err(error),
         };
         match done {

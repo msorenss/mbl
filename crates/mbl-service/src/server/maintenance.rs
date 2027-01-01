@@ -144,13 +144,10 @@ fn auto_backups(dir: &Path) -> Vec<PathBuf> {
 }
 
 /// Every folder of a library can be read now and has something in it: an unplugged disk often
-/// leaves an empty mount point behind. A node library never counts.
+/// leaves an empty mount point behind. Folders on storage nodes never count.
 fn reachable(paths: &[String]) -> bool {
-    !paths.is_empty()
-        && paths.iter().all(|p| {
-            !p.starts_with(mbl_core::NODE_URI_SCHEME)
-                && std::fs::read_dir(p).is_ok_and(|mut d| d.next().is_some())
-        })
+    let mut own = paths.iter().filter(|p| !p.starts_with(mbl_core::NODE_URI_SCHEME)).peekable();
+    own.peek().is_some() && own.all(|p| std::fs::read_dir(p).is_ok_and(|mut d| d.next().is_some()))
 }
 
 /// Whether a scheduled run is due: enabled, not run within the interval, and the local hour has

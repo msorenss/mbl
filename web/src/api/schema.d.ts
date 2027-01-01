@@ -4359,7 +4359,10 @@ export interface paths {
         };
         get: operations["list_node_libraries"];
         put?: never;
-        /** Shares a folder on a storage node. Its library appears within a minute. */
+        /**
+         * Shares a folder on a storage node, in a library of its own or an existing one. Its titles
+         *     appear within a minute.
+         */
         post: operations["share_node_folder"];
         delete?: never;
         options?: never;
@@ -4375,9 +4378,16 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
+        /**
+         * Puts a shared folder with its titles into another library of the same kind. The library it
+         *     had goes, and what was watched stays. Only for a folder that is alone in its library.
+         */
+        put: operations["move_node_folder"];
         post?: never;
-        /** Stops sharing a folder on a storage node and deletes its library. No files are deleted. */
+        /**
+         * Stops sharing a folder on a storage node and removes its titles, and its library when nothing
+         *     else is in it. No files are deleted.
+         */
         delete: operations["unshare_node_folder"];
         options?: never;
         head?: never;
@@ -11742,6 +11752,9 @@ export interface components {
             /** @description A few of its tracks, for the artwork. */
             preview: components["schemas"]["ItemSummary"][];
         };
+        MoveNodeFolder: {
+            libraryId: components["schemas"]["LibraryId"];
+        };
         MusicAnalysisStatus: {
             /** Format: int64 */
             analyzed: number;
@@ -12593,6 +12606,10 @@ export interface components {
             method: components["schemas"]["PlayMethod"];
             partId: components["schemas"]["PartId"];
             reasons: string[];
+            /** @description The file is on a storage node. */
+            remoteLibrary: boolean;
+            /** @description Another computer is ready to convert the video. Which one does is settled at the start. */
+            remoteTranscoding: boolean;
             subtitle: components["schemas"]["SubtitleDelivery"];
             video: components["schemas"]["StreamAction"];
         };
@@ -13240,6 +13257,10 @@ export interface components {
             /** Format: int64 */
             itemCount: number;
             kind: string;
+            libraryId?: components["schemas"]["LibraryId"] | null;
+            libraryName?: string | null;
+            /** @description Alone in its library, so it can be put into another. */
+            movable: boolean;
             name: string;
             nodeId: components["schemas"]["NodeId"];
             /** Format: int64 */
@@ -13587,6 +13608,7 @@ export interface components {
         };
         ShareNodeFolder: {
             kind: components["schemas"]["LibraryKind"];
+            libraryId?: components["schemas"]["LibraryId"] | null;
             name: string;
             /** @description The folder on the node's computer. */
             path: string;
@@ -14443,6 +14465,8 @@ export interface components {
             authUrl?: string | null;
             /** @description The tailnet gives out HTTPS certificates. */
             httpsAllowed: boolean;
+            /** @description The tailnet has MagicDNS on, which HTTPS certificates need too. */
+            magicDns: boolean;
             step: components["schemas"]["TailscaleStep"];
             /** @description Windows only: Tailscale stops when nobody is signed in there. */
             stopsAtSignOut: boolean;
@@ -14462,7 +14486,7 @@ export interface components {
             tailnetIps: string[];
         };
         /** @enum {string} */
-        TailscaleStep: "install" | "notAnswering" | "signIn" | "approve" | "stopped" | "starting" | "running";
+        TailscaleStep: "install" | "notAnswering" | "otherRunning" | "signIn" | "approve" | "stopped" | "starting" | "running";
         /** @description Resolved identity of a tailnet caller from LocalAPI `whois`. */
         TailscaleWhois: {
             caps: string[];
@@ -15697,6 +15721,8 @@ export interface components {
          */
         WorkerJob: {
             jobId: string;
+            /** @description The file's signed address on the worker's own storage node, which reads it from its disk. */
+            nodeSource?: string | null;
             pipeline: Record<string, never>;
             /** @description Rendition directory names; uploads go to `/api/v1/workers/jobs/{jobId}/files/{rendition}/{file}`. */
             renditions: string[];
@@ -15760,6 +15786,8 @@ export interface components {
             encoders: components["schemas"]["WorkerEncoder"][];
             /** Format: int32 */
             maxJobs: number;
+            /** @description Address of the storage node on the same computer: films there need not cross the network. */
+            nodeUrl?: string | null;
             /** @description True while the host is busy with something else (for example a game) and must not get new jobs. */
             paused: boolean;
         };
@@ -26196,6 +26224,54 @@ export interface operations {
                 content?: never;
             };
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    move_node_folder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                folderId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveNodeFolder"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

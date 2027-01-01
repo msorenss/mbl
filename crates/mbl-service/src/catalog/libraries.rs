@@ -112,7 +112,17 @@ impl LibraryService {
         let name = patch.name.as_deref().map(library_name).transpose()?;
         let roots = match patch.paths {
             Some(_) if managed => None,
-            Some(p) => Some(self.validate_roots(p, Some(id)).await?),
+            Some(mut p) => {
+                // Folders on storage nodes are added and removed with their node.
+                let on_node = |p: &String| p.starts_with(mbl_core::NODE_URI_SCHEME);
+                let mut roots: Vec<String> =
+                    existing.paths.iter().filter(|p| on_node(p)).cloned().collect();
+                p.retain(|p| !on_node(p));
+                if !p.is_empty() || roots.is_empty() {
+                    roots.extend(self.validate_roots(p, Some(id)).await?);
+                }
+                Some(roots)
+            }
             None => None,
         };
         if let Some(name) = name {

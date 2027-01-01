@@ -224,7 +224,8 @@ export function ItemDetail() {
     const id = itemId(),
       part = selectedVersionId(),
       audio = selectedAudioIdx(),
-      subtitle = selectedSubIdx();
+      subtitle = selectedSubIdx(),
+      quality = selectedQuality();
     const ready = item();
     const version = ++previewVersion;
     setPreview(null);
@@ -236,6 +237,7 @@ export function ItemDetail() {
           query: {
             profile: JSON.stringify(getDeviceProfileInput()),
             part_id: part ?? undefined,
+            max_bitrate: quality || undefined,
             audio_stream_index: audio ?? undefined,
             subtitle_stream_index: subtitle !== null && subtitle >= 0 ? subtitle : undefined,
           },
@@ -831,6 +833,16 @@ export function ItemDetail() {
                           </span>
                           <Badge variant={badgeVariant()}>{badgeLabel()}</Badge>
                         </div>
+                        <Show when={p().remoteLibrary || p().remoteTranscoding}>
+                          <div style={{ display: "flex", gap: "4px", "flex-wrap": "wrap" }}>
+                            <Show when={p().remoteLibrary}>
+                              <Badge variant="info">Remote library</Badge>
+                            </Show>
+                            <Show when={p().remoteTranscoding}>
+                              <Badge variant="info">Remote transcoding</Badge>
+                            </Show>
+                          </div>
+                        </Show>
                         <Show when={p().reasons.length > 0}>
                           <div
                             style={{

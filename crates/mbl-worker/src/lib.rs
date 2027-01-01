@@ -34,6 +34,23 @@ pub struct WorkerConfigFile {
     pub name: String,
 }
 
+/// Gives the file behind a signed address of the node, if the node shares it.
+pub type FindFile = Arc<dyn Fn(&str) -> Option<PathBuf> + Send + Sync>;
+
+/// The storage node on the same computer, whose films are read from the disk.
+#[derive(Clone)]
+pub struct LocalNode {
+    /// The address the server has for the node.
+    pub url: String,
+    pub find: FindFile,
+}
+
+impl std::fmt::Debug for LocalNode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LocalNode").field("url", &self.url).finish_non_exhaustive()
+    }
+}
+
 /// Runtime options for the daemon.
 #[derive(Debug, Clone)]
 pub struct DaemonOptions {
@@ -45,6 +62,7 @@ pub struct DaemonOptions {
     /// The FFmpeg has `tonemap_cuda`. Gyan's essentials build has not; NVENC then tone maps
     /// with zscale.
     pub cuda_tonemap: bool,
+    pub node: Option<LocalNode>,
 }
 
 impl DaemonOptions {
@@ -60,6 +78,7 @@ impl DaemonOptions {
                 ffmpeg,
                 pause_while_gaming: true,
                 work_dir: std::env::temp_dir().join("mbl-worker"),
+                node: None,
             }
         })
         .await
@@ -313,6 +332,7 @@ pub async fn run_daemon(
             max_jobs: opts.max_jobs,
             paused: paused.load(std::sync::atomic::Ordering::Acquire),
             active_job_ids: active,
+            node_url: opts.node.as_ref().map(|node| node.url.clone()),
         };
         let poll = api
             .client
@@ -487,6 +507,14 @@ fn local_pipeline(
     Ok(pipeline)
 }
 
+/// The film on this computer's own disk, when it is one of its storage node's.
+async fn own_file(job: &WorkerJob, node: Option<&LocalNode>) -> Option<Utf8PathBuf> {
+    let (source, find) = (job.node_source.clone()?, node?.find.clone());
+    // A disk that sleeps takes a while.
+    let path = tokio::task::spawn_blocking(move || find(&source)).await.ok().flatten()?;
+    Utf8PathBuf::from_path_buf(path).ok()
+}
+
 async fn run_job(
     api: &Api,
     opts: &DaemonOptions,
@@ -495,7 +523,12 @@ async fn run_job(
     pid_slot: Arc<Mutex<Option<u32>>>,
 ) -> Result<()> {
     let dir = tempfile::Builder::new().prefix("mbl-job-").tempdir_in(&opts.work_dir)?;
-    let pipeline = local_pipeline(&job, &api.server, dir.path(), &opts.encoders)?;
+    let mut pipeline = local_pipeline(&job, &api.server, dir.path(), &opts.encoders)?;
+    let on_disk = own_file(&job, opts.node.as_ref()).await;
+    let from_disk = on_disk.is_some();
+    if let Some(path) = on_disk {
+        pipeline.input = path;
+    }
     for rendition in &job.renditions {
         std::fs::create_dir_all(dir.path().join(rendition))?;
     }
@@ -505,6 +538,7 @@ async fn run_job(
         job_id = job.job_id,
         backend = pipeline.backend.as_str(),
         start_ms = pipeline.start_ms,
+        from_disk,
         "starting encode"
     );
     let mut child: Child = Command::new(&opts.ffmpeg)
@@ -715,6 +749,7 @@ mod tests {
         WorkerJob {
             job_id: "j1".into(),
             source_path: "/api/v1/stream/worker/source/5?token=t".into(),
+            node_source: None,
             renditions: renditions.iter().map(|s| (*s).to_owned()).collect(),
             pipeline,
         }
@@ -729,6 +764,21 @@ mod tests {
                        "renditions": [{"name": "0", "width": 1280, "maxBitrate": 4000000}]},
             "backend": backend
         })
+    }
+
+    #[tokio::test]
+    async fn reads_its_own_films_from_the_disk() {
+        let mut film = job(encode_pipeline("software"), &["0"]);
+        let node = LocalNode {
+            url: "http://n:8430".into(),
+            find: Arc::new(|address| address.ends_with("a.mkv").then(|| PathBuf::from("/f/a.mkv"))),
+        };
+        assert_eq!(own_file(&film, Some(&node)).await, None, "a film the server has");
+        film.node_source = Some("http://n:8430/files/1/b.mkv".into());
+        assert_eq!(own_file(&film, Some(&node)).await, None, "no longer shared");
+        film.node_source = Some("http://n:8430/files/1/a.mkv".into());
+        assert_eq!(own_file(&film, Some(&node)).await, Some("/f/a.mkv".into()));
+        assert_eq!(own_file(&film, None).await, None);
     }
 
     #[test]

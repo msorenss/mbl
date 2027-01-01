@@ -2,12 +2,17 @@ import { createSignal, For, type JSX, onCleanup, onMount, Show } from "solid-js"
 import client from "../../api/client";
 import { apiErrorMessage } from "../../api/errors";
 import type { components } from "../../api/schema";
-import { AddNodeDialog, AddNodeFolderDialog } from "../../components/StorageNodeDialogs";
+import {
+  AddNodeDialog,
+  AddNodeFolderDialog,
+  MoveNodeFolderDialog,
+} from "../../components/StorageNodeDialogs";
 import { Button } from "../../components/ui/Button";
 import { Dialog } from "../../components/ui/Dialog";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { StatusPill } from "../../components/ui/StatusPill";
+import { Switch } from "../../components/ui/Switch";
 import { useToast } from "../../context/ToastContext";
 import { useI18n } from "../../i18n";
 
@@ -31,6 +36,7 @@ export function Workers(props: { embedded?: boolean } = {}) {
   const [pairingNodeModal, setPairingNodeModal] = createSignal(false);
   const [addingNode, setAddingNode] = createSignal(false);
   const [folderNode, setFolderNode] = createSignal<RemoteNodeRow>();
+  const [movingFolder, setMovingFolder] = createSignal<NodeLibraryRow>();
   const [changing, setChanging] = createSignal<number>();
   const [nodePairingCode, setNodePairingCode] = createSignal<string | null>(null);
 
@@ -203,7 +209,7 @@ export function Workers(props: { embedded?: boolean } = {}) {
 
   const removeFolder = async (node: number, folder: NodeLibraryRow) => {
     const question = t(
-      "Remove this folder and its library from MBL? No files are deleted, but MBL forgets what was watched there.",
+      "Remove this folder from MBL? Its library goes too when nothing else is in it. No files are deleted, but MBL forgets what was watched there.",
     );
     if (!confirm(`${folder.name}: ${question}`)) return;
     const failed = t("Could not remove the folder");
@@ -381,7 +387,20 @@ export function Workers(props: { embedded?: boolean } = {}) {
                           {(folder) => (
                             <div>
                               {folder.name} ({folder.itemCount})
+                              <Show when={folder.libraryName}>
+                                {(library) => <span data-no-translate> → {library()}</span>}
+                              </Show>
                               <Show when={folder.unavailable}> · {t("Not connected")}</Show>{" "}
+                              <Show when={folder.movable}>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  aria-label={`${t("Change library")}: ${folder.name}`}
+                                  onClick={() => setMovingFolder(folder)}
+                                >
+                                  {t("Change library")}
+                                </Button>
+                              </Show>
                               <Button
                                 variant="ghost"
                                 size="sm"
@@ -403,6 +422,17 @@ export function Workers(props: { embedded?: boolean } = {}) {
                       )}
                     </p>
                   </Show>
+                  <Switch
+                    checked={converts(n)}
+                    disabled={n.status !== "online" || changing() !== undefined}
+                    label={t("Transcoding")}
+                    description={t(
+                      changing() === n.id
+                        ? "Testing the computer…"
+                        : "Converts video for the server",
+                    )}
+                    onChange={() => void setTranscoding(n)}
+                  />
                   <div class="mbl-card-foot">
                     <Button
                       variant="secondary"
@@ -410,15 +440,6 @@ export function Workers(props: { embedded?: boolean } = {}) {
                       onClick={() => setFolderNode(n)}
                     >
                       {t("Add folder")}
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      disabled={n.status !== "online" || changing() !== undefined}
-                      onClick={() => void setTranscoding(n)}
-                    >
-                      {changing() === n.id
-                        ? t("Testing the computer…")
-                        : t(converts(n) ? "Stop converting video" : "Let it convert video")}
                     </Button>
                     <Button variant="danger" onClick={() => handleRevokeNode(n.id)}>
                       {t("Remove")}
@@ -477,6 +498,14 @@ export function Workers(props: { embedded?: boolean } = {}) {
             type: "success",
           });
           setTimeout(() => void loadAll(), 2000);
+        }}
+      />
+      <MoveNodeFolderDialog
+        folder={movingFolder()}
+        onClose={() => setMovingFolder(undefined)}
+        onMoved={() => {
+          setMovingFolder(undefined);
+          void loadAll();
         }}
       />
 

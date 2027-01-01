@@ -342,6 +342,37 @@ async fn serve_file(
     }
 }
 
+/// The file behind one of this node's signed addresses, checked like a request for it.
+fn file_of_address(config: &NodeConfigFile, address: &str) -> Option<PathBuf> {
+    let shared = Shared::new(config).ok()?;
+    let base = reqwest::Url::parse(&format!("{}/", config.base_url.trim_end_matches('/'))).ok()?;
+    let url = reqwest::Url::parse(address).ok()?;
+    let (library, rel) =
+        url.path().strip_prefix(base.path())?.strip_prefix("files/")?.split_once('/')?;
+    let (library, rel) = (library.parse().ok()?, percent_decoded(rel)?);
+    let value = |name: &str| url.query_pairs().find(|(key, _)| key == name).map(|(_, v)| v);
+    let (expires, signature) = (value("exp")?.parse().ok()?, value("sig")?);
+    let now = mbl_core::time::now_ms();
+    if !mbl_auth::verify_node_file(&shared.secret, library, &rel, expires, &signature, now) {
+        return None;
+    }
+    confined_path(&shared.libraries, library, &rel)
+}
+
+fn percent_decoded(text: &str) -> Option<String> {
+    let mut bytes = text.bytes();
+    let mut out = Vec::with_capacity(text.len());
+    while let Some(byte) = bytes.next() {
+        if byte == b'%' {
+            let mut digit = || char::from(bytes.next()?).to_digit(16);
+            out.push(u8::try_from(digit()? * 16 + digit()?).ok()?);
+        } else {
+            out.push(byte);
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
 /// Media of the library's kind, and subtitles.
 fn shareable(kind: LibraryKind, rel: &str) -> bool {
     let Some((_, ext)) = rel.rsplit_once('.') else { return false };
@@ -787,6 +818,46 @@ mod tests {
                 .unwrap();
             assert_eq!(confined_path(&libs, 1, "link.mkv"), None, "symlinks out of the folder");
         }
+    }
+
+    #[test]
+    fn finds_the_file_behind_its_own_signed_address() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dunce::canonicalize(dir.path()).unwrap();
+        let rel = "Å & B (2020)/50% + 1 #2.mkv";
+        std::fs::create_dir_all(root.join("Å & B (2020)")).unwrap();
+        std::fs::write(root.join(rel), b"x").unwrap();
+        let config = NodeConfigFile {
+            server_url: "http://s".into(),
+            node_id: NodeId(1),
+            auth_token: "t".into(),
+            name: "n".into(),
+            base_url: "http://n:8430/".into(),
+            stream_secret: Some("k".into()),
+            listen: None,
+            libraries: vec![NodeLibraryConfig {
+                id: 1,
+                name: "Films".into(),
+                kind: LibraryKind::Movie,
+                path: root.clone(),
+            }],
+            last_library_id: 1,
+            transcoding: None,
+        };
+        // As the server makes them.
+        let address = |secret: &str, expires: i64| {
+            let sig = mbl_auth::sign_node_file(secret.as_bytes(), 1, rel, expires);
+            let mut url = reqwest::Url::parse("http://n:8430").unwrap();
+            url.path_segments_mut().unwrap().push("files").push("1").extend(rel.split('/'));
+            url.query_pairs_mut().append_pair("exp", &expires.to_string()).append_pair("sig", &sig);
+            url.to_string()
+        };
+        let later = mbl_core::time::now_ms() + 60_000;
+        let found = file_of_address(&config, &address("k", later)).unwrap();
+        assert_eq!(found, dunce::canonicalize(root.join(rel)).unwrap());
+        assert_eq!(file_of_address(&config, &address("other", later)), None);
+        assert_eq!(file_of_address(&config, &address("k", 1)), None, "expired");
+        assert_eq!(file_of_address(&config, "http://s/api/v1/stream/worker/source/5"), None);
     }
 
     #[test]

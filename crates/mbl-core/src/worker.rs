@@ -26,6 +26,9 @@ pub struct WorkerPollRequest {
     pub paused: bool,
     /// Jobs the worker is still running; anything else the server believes is running has failed.
     pub active_job_ids: Vec<String>,
+    /// Address of the storage node on the same computer: films there need not cross the network.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node_url: Option<String>,
 }
 
 /// A transcode assignment. The server never sends command lines: `pipeline` is the server's
@@ -37,6 +40,9 @@ pub struct WorkerJob {
     pub job_id: String,
     /// Server-relative signed source URL (`/api/v1/stream/worker/source/{partId}?token=…`).
     pub source_path: String,
+    /// The file's signed address on the worker's own storage node, which reads it from its disk.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node_source: Option<String>,
     /// Rendition directory names; uploads go to `/api/v1/workers/jobs/{jobId}/files/{rendition}/{file}`.
     pub renditions: Vec<String>,
     #[schema(value_type = Object)]
