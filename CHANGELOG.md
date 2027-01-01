@@ -23,6 +23,7 @@ All notable changes to this project are documented here. The format is based on 
 - **API keys for TMDB and MDBList** are left out of error texts when those services cannot be reached.
 - **Tailscale HTTPS:** the help on the HTTPS page shows what is in place and what is left, says that MagicDNS and HTTPS certificates are turned on on Tailscale's website and not in its app, and has the line that installs Tailscale on Linux, with a copy button that works before HTTPS is on.
 - **Tailscale in a container** on the same computer is noticed: a second one cannot start beside it, and MBL says so instead of asking for a restart. The line for Linux waits until Tailscale has started.
+- **The tray icon on Linux:** the library it talks to the desktop with (`zbus`) is updated to 6.12.0. Before that, another program of someone on the same computer could make it stop answering ([RUSTSEC-2026-0752](https://rustsec.org/advisories/RUSTSEC-2026-0752)). The server does not use it.
 - **Handbook:** which TVs need Tailscale, and which do not.
 - **Single sign-on handbook:** realm roles from Keycloak need **Add to userinfo**, or MBL never sees them; Pocket ID refuses an `http://` address of MBL unless told otherwise. Signing in is tested with real Keycloak and Pocket ID servers now.
 
