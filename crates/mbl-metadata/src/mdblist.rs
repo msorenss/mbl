@@ -123,7 +123,7 @@ impl MdbListClient {
             .json(&serde_json::json!({ "ids": ids }))
             .send()
             .await
-            .map_err(|e| Error::External(format!("MDBList did not answer: {e}")))?;
+            .map_err(|e| Error::External(format!("MDBList did not answer: {}", e.without_url())))?;
         let header = |name: &str| {
             response.headers().get(name).and_then(|v| v.to_str().ok()?.trim().parse::<u64>().ok())
         };
@@ -142,10 +142,9 @@ impl MdbListClient {
                 return Err(Error::External(format!("MDBList answered HTTP {status}")));
             }
         }
-        let items: Vec<Item> = response
-            .json()
-            .await
-            .map_err(|e| Error::External(format!("MDBList sent an unreadable answer: {e}")))?;
+        let items: Vec<Item> = response.json().await.map_err(|e| {
+            Error::External(format!("MDBList sent an unreadable answer: {}", e.without_url()))
+        })?;
         let titles = items
             .into_iter()
             .map(|item| {
@@ -166,7 +165,7 @@ impl MdbListClient {
             .query(&[("apikey", &self.key)])
             .send()
             .await
-            .map_err(|e| Error::External(format!("MDBList did not answer: {e}")))?;
+            .map_err(|e| Error::External(format!("MDBList did not answer: {}", e.without_url())))?;
         match response.status().as_u16() {
             200 => Ok(response
                 .headers()

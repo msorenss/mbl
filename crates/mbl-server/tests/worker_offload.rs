@@ -75,6 +75,7 @@ async fn worker_encodes_session_and_server_takes_over_when_it_leaves() {
         pause_while_gaming: false,
         work_dir: work.path().to_path_buf(),
         cuda_tonemap: false,
+        node: None,
     };
     let stop = CancellationToken::new();
     let daemon = tokio::spawn(mbl_worker::run_daemon(config, opts, stop.clone()));
@@ -86,6 +87,15 @@ async fn worker_encodes_session_and_server_takes_over_when_it_leaves() {
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
+
+    let preview = async |cap: u64| {
+        let url = format!("/api/v1/items/{movie}/playback-preview?max_bitrate={cap}");
+        app.call(Method::GET, &url, Some(&admin), None).await.body
+    };
+    let before = preview(300_000).await;
+    assert_eq!(before["remoteTranscoding"], true, "{before}");
+    assert_eq!(before["remoteLibrary"], false, "{before}");
+    assert_eq!(preview(900_000_000).await["remoteTranscoding"], false, "nothing to convert");
 
     // A low bitrate cap forces a video encode, which goes to the worker.
     let start = app

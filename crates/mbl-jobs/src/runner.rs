@@ -285,7 +285,7 @@ async fn execute(
                     .await
             }
             Err(e) if job.attempts >= config.max_attempts => {
-                tracing::warn!(job_id = %job.id, kind, failure = e.code(), error = %e, "job failed permanently");
+                tracing::warn!(job_id = %job.id, kind, failure = e.code(), service_answer = service_answer(&e), error = %e, "job failed permanently");
                 publish(jobs::FAILED, job.progress as f32);
                 queue.repo.finish(job.id, jobs::FAILED, Some(&e.to_string()), now).await
             }
@@ -293,7 +293,7 @@ async fn execute(
                 let exp = u32::try_from(job.attempts.saturating_sub(1)).unwrap_or(0).min(10);
                 let delay = config.base_backoff.saturating_mul(2u32.pow(exp));
                 let run_after = now + i64::try_from(delay.as_millis()).unwrap_or(i64::MAX / 2);
-                tracing::info!(job_id = %job.id, kind, failure = e.code(), error = %e, retry_in = ?delay, "job failed, will retry");
+                tracing::info!(job_id = %job.id, kind, failure = e.code(), service_answer = service_answer(&e), error = %e, retry_in = ?delay, "job failed, will retry");
                 publish(jobs::QUEUED, job.progress as f32);
                 let res = queue.repo.retry_later(job.id, &e.to_string(), run_after, now).await;
                 // Wake the runner when the retry is due.
@@ -310,4 +310,13 @@ async fn execute(
         tracing::error!(job_id = %job.id, error = %e, "failed to record job outcome");
     }
     kind
+}
+
+/// What another service answered, for the log administrators see in MBL. Never with an address:
+/// some carry a key.
+fn service_answer(error: &mbl_core::Error) -> Option<&str> {
+    match error {
+        mbl_core::Error::External(text) if !text.contains("://") => Some(text),
+        _ => None,
+    }
 }

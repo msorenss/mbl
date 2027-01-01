@@ -76,6 +76,10 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 
 ### Library, sign-in and packaging
 
+- **3.7.0: `mbl-worker` goes** (decided 2027-01-01). Remove **Pair transcode worker** and its code dialog from *Workers & nodes*, stop building the `mbl-worker` packages and take its handbook section away. Workers that are already paired keep working. Before that: conversion on a storage node tried on a real computer, and waking a storage node's computer over the network, which only `mbl-worker` can do today (`--mac`) and is to be built into the node in 3.7.0. `mbl-worker` also reaches the server from outside the home network over HTTPS; a node does not get that, Tailscale does the same (decided 2027-01-01).
+- **3.7.0: the end of a converted film on Windows.** FFmpeg cannot replace its playlist while MBL has it open, and does not try the last time again. The last segment is then never listed and the player waits for it. Rare: MBL opens the list only when it has grown. Seen in a test that read it all the time (4 of 12 runs). Read `ffmpeg.m3u8.tmp` when FFmpeg has left.
+- **3.7.0: automatic quality goes up again** (decided 2027-01-01) when playback has gone well for a while, without swinging back and forth. Today it only goes down. First find out what the phone and TV apps do by themselves, then give them the same.
+
 - **[user]** Docker is on its way out (the user, 2026-12-27), so its images get no more work: `gosu` may
   drop the groups `/dev/dri` needs. Decide what happens to `packaging/docker` and its handbook page.
 - **[try]** `mbl-tv` and `mbl-tv.service` from the Linux package on a Raspberry Pi without a desktop.
@@ -137,8 +141,8 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
   Findroid, Streamyfin; phase J4 of [the plan](plans/jellyfin-api.md)).
 - Sign-in through a real LDAP directory (3.0; OpenLDAP, lldap, FreeIPA, Authentik, Active
   Directory; tested only against one of its own).
-- Single sign-on with a real provider (Authentik, Authelia, Keycloak, Pocket ID, Google,
-  Microsoft; tested only against a fake).
+- Single sign-on with Authentik, Authelia, Kanidm, Google and Microsoft. (Keycloak and Pocket ID are
+  tested: `cargo test -p mbl-server --test oidc_real -- --ignored --test-threads=1`, needs Docker.)
 - 3.6.2: the Tailscale guide, sign-in and Funnel with a real account; Funnel stopped again.
 - 3.6.2: a storage node on another computer (Windows installer, Pi and Linux packages), and
   converting video there, with a restart of that computer in the middle of a film.

@@ -6,7 +6,7 @@ The easiest way to reach MBL away from home is **Tailscale**, a private network 
 
 Set it up under **Administration → Network & remote access → Remote access → Tailscale**:
 
-1. **Install it** on the computer that runs MBL: a download on Windows, one line to paste on Raspberry Pi and Linux. The line also lets MBL change Tailscale's settings.
+1. **Install it** on the computer that runs MBL: a download on Windows, one line to paste on Raspberry Pi and Linux. The line also lets MBL change Tailscale's settings. If Tailscale already runs there in a container, such as Docker, stop that one first (`sudo docker update --restart=no <name> && sudo docker stop <name>`): two cannot run at the same time. The server then gets a new Tailscale address.
 2. **Connect:** press **Connect**, scan the code with your phone and approve the server in your Tailscale account. MBL never sees your password.
 3. **Open MBL on your phone:** install Tailscale there, sign in with the same account and open the address that the page shows.
 
@@ -21,6 +21,14 @@ When Tailscale runs on the server, MBL talks to it through its local socket (Lin
 On Windows, Tailscale stops when nobody is signed in to Windows, although MBL keeps running. **Keep Tailscale running** on the page changes that; it is the same as **Run unattended** in the Tailscale icon's **Preferences**.
 
 If `tailscaled` listens on a socket of its own, set the environment variable `MBL_TAILSCALE_SOCKET` to its path for the MBL service.
+
+### TVs
+
+A TV at home needs no Tailscale: it is on the same network as the server. Give the app the server's ordinary address there, not the Tailscale one, which a device without Tailscale cannot open.
+
+- **Your own TV somewhere else:** install Tailscale on it from Google Play, sign in by scanning the code with your phone, and give the MBL app the server's Tailscale address.
+- **A TV where you cannot install it:** use [Tailscale Funnel](#tailscale-funnel).
+- **Chromecast** fetches the film itself, so it cannot use a Tailscale address either. Cast at home with MBL open at its ordinary address.
 
 ## Where a request comes from
 

@@ -85,7 +85,7 @@ use crate::routes::{
         nodes::get_node, nodes::delete_node, nodes::sync_catalog,
         nodes::list_libraries, nodes::upload_probes, nodes::smart_handover,
         nodes::find_waiting, nodes::add_waiting, nodes::browse_node, nodes::share_folder,
-        nodes::unshare_folder, nodes::set_transcoding,
+        nodes::move_folder, nodes::unshare_folder, nodes::set_transcoding,
         cameras::list, cameras::settings, cameras::update_settings, cameras::test, cameras::still,
         cameras::events, cameras::event_picture, cameras::recorded, cameras::play_live,
         cameras::play_event, cameras::play_recording, cameras::stop, cameras::file,

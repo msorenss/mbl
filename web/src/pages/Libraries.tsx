@@ -61,6 +61,8 @@ function LibraryMediaPreview(props: { libraryId: number }) {
   );
 }
 
+const onStorageNode = (path: string) => path.startsWith("mblnode://");
+
 export function Libraries() {
   const { user } = useAuth();
   const { showToast } = useToast();
@@ -84,6 +86,7 @@ export function Libraries() {
   const [newLibName, setNewLibName] = createSignal("");
   const [newLibKind, setNewLibKind] = createSignal<LibraryKind>("movie");
   const [selectedPaths, setSelectedPaths] = createSignal<string[]>([]);
+  const [hasNodeFolders, setHasNodeFolders] = createSignal(false);
   const [nfoMode, setNfoMode] = createSignal<NfoMode>("prefer");
   const [animeMetadata, setAnimeMetadata] = createSignal(false);
   const [tvmazeMetadata, setTvmazeMetadata] = createSignal(false);
@@ -135,7 +138,7 @@ export function Libraries() {
       showToast({ title: "Validation error", message: "Library name is required", type: "danger" });
       return;
     }
-    if (selectedPaths().length === 0) {
+    if (selectedPaths().length === 0 && !(editingId() !== null && hasNodeFolders())) {
       showToast({
         title: "Check the form",
         message: "Select at least one folder path",
@@ -208,7 +211,9 @@ export function Libraries() {
     setEditingId(library.id);
     setNewLibName(library.name);
     setNewLibKind(library.kind);
-    setSelectedPaths([...library.paths]);
+    // Folders on storage nodes are added and removed with their node.
+    setSelectedPaths(library.paths.filter((path) => !onStorageNode(path)));
+    setHasNodeFolders(library.paths.some(onStorageNode));
     setNfoMode(library.nfoMode ?? "prefer");
     setAnimeMetadata(library.animeMetadata ?? false);
     setTvmazeMetadata(library.tvmazeMetadata ?? false);
@@ -410,7 +415,11 @@ export function Libraries() {
                     <Show when={user()?.isAdmin && lib.paths.length}>
                       <details style={{ "margin-top": "12px", "overflow-wrap": "anywhere" }}>
                         <summary>{t("Library folders")}</summary>
-                        <For each={lib.paths}>{(path) => <div>{path}</div>}</For>
+                        <For each={lib.paths}>
+                          {(path) => (
+                            <div>{onStorageNode(path) ? t("Folder on a storage node") : path}</div>
+                          )}
+                        </For>
                       </details>
                     </Show>
 

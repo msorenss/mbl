@@ -11610,7 +11610,7 @@
         "tags": [
           "nodes"
         ],
-        "summary": "Shares a folder on a storage node. Its library appears within a minute.",
+        "summary": "Shares a folder on a storage node, in a library of its own or an existing one. Its titles\nappear within a minute.",
         "operationId": "share_node_folder",
         "parameters": [
           {
@@ -11647,11 +11647,60 @@
       }
     },
     "/api/v1/nodes/{id}/libraries/{folderId}": {
+      "put": {
+        "tags": [
+          "nodes"
+        ],
+        "summary": "Puts a shared folder with its titles into another library of the same kind. The library it\nhad goes, and what was watched stays. Only for a folder that is alone in its library.",
+        "operationId": "move_node_folder",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "folderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveNodeFolder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {},
+          "409": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
       "delete": {
         "tags": [
           "nodes"
         ],
-        "summary": "Stops sharing a folder on a storage node and deletes its library. No files are deleted.",
+        "summary": "Stops sharing a folder on a storage node and removes its titles, and its library when nothing\nelse is in it. No files are deleted.",
         "operationId": "unshare_node_folder",
         "parameters": [
           {
@@ -32221,6 +32270,17 @@
           }
         }
       },
+      "MoveNodeFolder": {
+        "type": "object",
+        "required": [
+          "libraryId"
+        ],
+        "properties": {
+          "libraryId": {
+            "$ref": "#/components/schemas/LibraryId"
+          }
+        }
+      },
       "MusicAnalysisStatus": {
         "type": "object",
         "required": [
@@ -34917,7 +34977,9 @@
           "video",
           "audio",
           "subtitle",
-          "durationMs"
+          "durationMs",
+          "remoteLibrary",
+          "remoteTranscoding"
         ],
         "properties": {
           "audio": {
@@ -34949,6 +35011,14 @@
             "items": {
               "type": "string"
             }
+          },
+          "remoteLibrary": {
+            "type": "boolean",
+            "description": "The file is on a storage node."
+          },
+          "remoteTranscoding": {
+            "type": "boolean",
+            "description": "Another computer is ready to convert the video. Which one does is settled at the start."
           },
           "subtitle": {
             "$ref": "#/components/schemas/SubtitleDelivery"
@@ -37049,6 +37119,7 @@
           "kind",
           "itemCount",
           "unavailable",
+          "movable",
           "createdAt",
           "updatedAt"
         ],
@@ -37067,6 +37138,27 @@
           },
           "kind": {
             "type": "string"
+          },
+          "libraryId": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LibraryId",
+                "description": "The MBL library the folder is in, once it has one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "libraryName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "movable": {
+            "type": "boolean",
+            "description": "Alone in its library, so it can be put into another."
           },
           "name": {
             "type": "string"
@@ -38194,6 +38286,17 @@
         "properties": {
           "kind": {
             "$ref": "#/components/schemas/LibraryKind"
+          },
+          "libraryId": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LibraryId",
+                "description": "Put it in this library, whose kind then counts instead of `kind`. Without it the folder\ngets a library of its own."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "name": {
             "type": "string"
@@ -40747,6 +40850,7 @@
           "step",
           "system",
           "httpsAllowed",
+          "magicDns",
           "stopsAtSignOut"
         ],
         "properties": {
@@ -40767,6 +40871,10 @@
           "httpsAllowed": {
             "type": "boolean",
             "description": "The tailnet gives out HTTPS certificates."
+          },
+          "magicDns": {
+            "type": "boolean",
+            "description": "The tailnet has MagicDNS on, which HTTPS certificates need too."
           },
           "step": {
             "$ref": "#/components/schemas/TailscaleStep"
@@ -40831,6 +40939,7 @@
         "enum": [
           "install",
           "notAnswering",
+          "otherRunning",
           "signIn",
           "approve",
           "stopped",
@@ -44854,6 +44963,13 @@
           "jobId": {
             "type": "string"
           },
+          "nodeSource": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The file's signed address on the worker's own storage node, which reads it from its disk."
+          },
           "pipeline": {
             "type": "object"
           },
@@ -45079,6 +45195,13 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "nodeUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Address of the storage node on the same computer: films there need not cross the network."
           },
           "paused": {
             "type": "boolean",

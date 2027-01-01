@@ -154,7 +154,7 @@ async fn tailscale_is_set_up_from_mbl() {
     let setup = remote.tailscale_setup(&admin, 8420).await.unwrap();
     assert_eq!(setup.step, TailscaleStep::Running);
     assert_eq!(setup.address.as_deref(), Some("http://pi.tail1.ts.net:8420"));
-    assert!(!setup.https_allowed);
+    assert!(!setup.https_allowed && !setup.magic_dns);
     assert_eq!(setup.stops_at_sign_out, cfg!(windows));
     // Already signed in: starting it again asks for no new sign-in.
     remote.start_tailscale(&admin, 8420).await.unwrap();

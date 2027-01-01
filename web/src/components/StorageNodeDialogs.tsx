@@ -10,6 +10,8 @@ import { Dialog } from "./ui/Dialog";
 type FoundNode = components["schemas"]["FoundNode"];
 type RemoteNodeRow = components["schemas"]["RemoteNodeRow"];
 type LibraryKind = components["schemas"]["LibraryKind"];
+type LibraryDto = components["schemas"]["LibraryDto"];
+type NodeLibraryRow = components["schemas"]["RemoteNodeLibraryRow"];
 
 const RELEASES = "https://github.com/msorenss/mbl/releases";
 const LINUX_COMMAND = "curl -fsSL https://msorenss.github.io/mbl/apt/node.sh | sudo sh";
@@ -31,6 +33,13 @@ const fieldStyle = {
   border: "1px solid var(--border)",
   "border-radius": "var(--radius-sm)",
   color: "var(--text-primary)",
+};
+
+const lastPart = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+
+const loadLibraries = async () => {
+  const { data } = await client.GET("/api/v1/libraries").catch(() => ({ data: undefined }));
+  return Array.isArray(data) ? data : [];
 };
 
 /** Finds storage nodes on the network and adds them, with help to install one. */
@@ -214,7 +223,7 @@ export function AddNodeDialog(props: {
   );
 }
 
-/** Chooses a folder on a storage node, which becomes a library. */
+/** Chooses a folder on a storage node, for a library of its own or one there is. */
 export function AddNodeFolderDialog(props: {
   node?: RemoteNodeRow;
   onClose: () => void;
@@ -224,6 +233,8 @@ export function AddNodeFolderDialog(props: {
   const [path, setPath] = createSignal("");
   const [name, setName] = createSignal("");
   const [kind, setKind] = createSignal<LibraryKind>("movie");
+  const [libraries, setLibraries] = createSignal<LibraryDto[]>([]);
+  const [library, setLibrary] = createSignal<number>();
   const [saving, setSaving] = createSignal(false);
   const [error, setError] = createSignal("");
 
@@ -232,12 +243,16 @@ export function AddNodeFolderDialog(props: {
     setPath("");
     setName("");
     setKind("movie");
+    setLibrary(undefined);
     setError("");
+    void loadLibraries().then(setLibraries);
   });
+
+  const fitting = () => libraries().filter((choice) => choice.kind === kind());
 
   const choose = (chosen: string) => {
     setPath(chosen);
-    if (!name().trim()) setName(chosen.split(/[\\/]/).filter(Boolean).pop() ?? "");
+    if (!name().trim()) setName(lastPart(chosen));
   };
 
   const save = async () => {
@@ -248,7 +263,12 @@ export function AddNodeFolderDialog(props: {
     try {
       const result = await client.POST("/api/v1/nodes/{id}/libraries", {
         params: { path: { id } },
-        body: { name: name().trim(), kind: kind(), path: path() },
+        body: {
+          name: (library() === undefined ? name().trim() : "") || lastPart(path()),
+          kind: kind(),
+          path: path(),
+          libraryId: library(),
+        },
       });
       if (result.error)
         throw new Error(apiErrorMessage(result.error, t("Could not add the folder")));
@@ -267,7 +287,7 @@ export function AddNodeFolderDialog(props: {
         if (!open) props.onClose();
       }}
       title="Add folder"
-      description="Choose a folder on the storage node. It becomes a library in MBL."
+      description="Choose a folder on the storage node. It gets a library of its own in MBL, or goes into one you already have."
     >
       <div class="mbl-fields">
         <Show when={props.node} keyed>
@@ -282,26 +302,51 @@ export function AddNodeFolderDialog(props: {
           )}
         </Show>
         <div>
-          <label for="node-folder-name">{t("Name")}</label>
-          <input
-            id="node-folder-name"
-            value={name()}
-            autocomplete="off"
-            onInput={(event) => setName(event.currentTarget.value)}
-            style={fieldStyle}
-          />
-        </div>
-        <div>
           <label for="node-folder-kind">{t("Content")}</label>
           <select
             id="node-folder-kind"
             value={kind()}
-            onChange={(event) => setKind(event.currentTarget.value as LibraryKind)}
+            onChange={(event) => {
+              setKind(event.currentTarget.value as LibraryKind);
+              setLibrary(undefined);
+            }}
             style={fieldStyle}
           >
             <For each={KINDS}>{([value, label]) => <option value={value}>{t(label)}</option>}</For>
           </select>
         </div>
+        <Show when={fitting().length > 0}>
+          <div>
+            <label for="node-folder-library">{t("Library")}</label>
+            <select
+              id="node-folder-library"
+              value={library() ?? ""}
+              onChange={(event) => setLibrary(Number(event.currentTarget.value) || undefined)}
+              style={fieldStyle}
+            >
+              <option value="">{t("New library")}</option>
+              <For each={fitting()}>
+                {(choice) => (
+                  <option value={choice.id} data-no-translate>
+                    {choice.name}
+                  </option>
+                )}
+              </For>
+            </select>
+          </div>
+        </Show>
+        <Show when={library() === undefined}>
+          <div>
+            <label for="node-folder-name">{t("Name")}</label>
+            <input
+              id="node-folder-name"
+              value={name()}
+              autocomplete="off"
+              onInput={(event) => setName(event.currentTarget.value)}
+              style={fieldStyle}
+            />
+          </div>
+        </Show>
         <Show when={error()}>
           <p role="alert">{error()}</p>
         </Show>
@@ -311,10 +356,110 @@ export function AddNodeFolderDialog(props: {
           </Button>
           <Button
             variant="primary"
-            disabled={!path() || !name().trim() || saving()}
+            disabled={!path() || (library() === undefined && !name().trim()) || saving()}
             onClick={() => void save()}
           >
             {t("Add folder")}
+          </Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+/** Puts a folder on a storage node into another library. */
+export function MoveNodeFolderDialog(props: {
+  folder?: NodeLibraryRow;
+  onClose: () => void;
+  onMoved: () => void;
+}) {
+  const { t } = useI18n();
+  const [libraries, setLibraries] = createSignal<LibraryDto[]>();
+  const [library, setLibrary] = createSignal<number>();
+  const [saving, setSaving] = createSignal(false);
+  const [error, setError] = createSignal("");
+
+  createEffect(() => {
+    const folder = props.folder;
+    if (!folder) return;
+    setLibraries(undefined);
+    setLibrary(undefined);
+    setError("");
+    void loadLibraries().then((all) =>
+      setLibraries(all.filter((l) => l.kind === folder.kind && l.id !== folder.libraryId)),
+    );
+  });
+
+  const save = async () => {
+    const [folder, libraryId] = [props.folder, library()];
+    if (!folder || libraryId === undefined || saving()) return;
+    setSaving(true);
+    setError("");
+    try {
+      const result = await client.PUT("/api/v1/nodes/{id}/libraries/{folderId}", {
+        params: { path: { id: folder.nodeId, folderId: folder.remoteLibraryId } },
+        body: { libraryId },
+      });
+      if (result.error)
+        throw new Error(apiErrorMessage(result.error, t("Could not move the folder")));
+      props.onMoved();
+    } catch (cause) {
+      setError(apiErrorMessage(cause, t("Could not move the folder")));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open={!!props.folder}
+      onOpenChange={(open) => {
+        if (!open) props.onClose();
+      }}
+      title="Change library"
+      description="Put the folder in another library with the same kind of content. What was watched stays. The library it was in goes away."
+    >
+      <div class="mbl-fields">
+        <Show
+          when={libraries()?.length !== 0}
+          fallback={
+            <p class="mbl-help">
+              {t("There is no other library with the same kind of content yet.")}
+            </p>
+          }
+        >
+          <div>
+            <label for="move-folder-library">{t("Library")}</label>
+            <select
+              id="move-folder-library"
+              value={library() ?? ""}
+              onChange={(event) => setLibrary(Number(event.currentTarget.value) || undefined)}
+              style={fieldStyle}
+            >
+              <option value="">{t("Choose a library")}</option>
+              <For each={libraries()}>
+                {(choice) => (
+                  <option value={choice.id} data-no-translate>
+                    {choice.name}
+                  </option>
+                )}
+              </For>
+            </select>
+          </div>
+        </Show>
+        <Show when={error()}>
+          <p role="alert">{error()}</p>
+        </Show>
+        <div class="mbl-actions" style={{ "justify-content": "flex-end" }}>
+          <Button variant="secondary" onClick={() => props.onClose()}>
+            {t("Cancel")}
+          </Button>
+          <Button
+            variant="primary"
+            disabled={library() === undefined || saving()}
+            onClick={() => void save()}
+          >
+            {t("Change library")}
           </Button>
         </div>
       </div>

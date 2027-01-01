@@ -142,7 +142,7 @@ impl Scanner {
         on_progress: impl Fn(f32) + Send + Sync,
     ) -> Result<ScanStats> {
         let started = std::time::Instant::now();
-        let library =
+        let mut library =
             LibrariesRepo::new(self.db.clone()).get(library_id).await?.ok_or(Error::NotFound)?;
         // DVR publishes only finalized, probed files atomically. A filesystem scan could
         // otherwise import an active/failed recording and bypass that publication gate.
@@ -150,8 +150,11 @@ impl Scanner {
             on_progress(1.0);
             return Ok(ScanStats::default());
         }
-        // Storage-node libraries are kept in sync by their node, not by walking a filesystem.
-        if library.paths.iter().any(|p| p.starts_with(mbl_core::NODE_URI_SCHEME)) {
+        // Folders on storage nodes are kept in sync by their node, not by walking a filesystem.
+        let on_node = |path: &str| path.starts_with(mbl_core::NODE_URI_SCHEME);
+        let folders_in_all = library.paths.len();
+        library.paths.retain(|p| !on_node(p));
+        if library.paths.is_empty() && folders_in_all > 0 {
             on_progress(1.0);
             return Ok(ScanStats::default());
         }
@@ -165,6 +168,7 @@ impl Scanner {
         let known: HashMap<String, PartFile> = media::parts_for_library(&self.db, library_id)
             .await?
             .into_iter()
+            .filter(|p| !on_node(&p.path))
             .map(|p| (p.path.clone(), p))
             .collect();
 
@@ -423,10 +427,11 @@ impl Scanner {
                 to_match.extend(missing);
             }
             // Items whose NFO files changed since their metadata was stored.
-            if !library.paths.iter().any(|p| p.starts_with("mblnode://")) {
-                let files = mbl_db::repo::metadata::files_by_top_item(&self.db, library_id)
+            if library.paths.iter().any(|p| !p.starts_with(mbl_core::NODE_URI_SCHEME)) {
+                let mut files = mbl_db::repo::metadata::files_by_top_item(&self.db, library_id)
                     .await
                     .unwrap_or_default();
+                files.retain(|(.., path)| !path.starts_with(mbl_core::NODE_URI_SCHEME));
                 let changed = tokio::task::spawn_blocking(move || changed_nfo_items(&files))
                     .await
                     .unwrap_or_default();
@@ -552,6 +557,11 @@ impl Scanner {
             self.events.publish(Event::LibraryUpdated { library_id });
         }
         Ok(missing)
+    }
+
+    /// Tells clients that the contents of a library changed.
+    pub fn library_changed(&self, library_id: LibraryId) {
+        self.events.publish(Event::LibraryUpdated { library_id });
     }
 
     /// Import node files probed on the node (`root` is the library's node root).

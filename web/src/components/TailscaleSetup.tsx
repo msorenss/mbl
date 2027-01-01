@@ -13,11 +13,17 @@ import { apiErrorMessage } from "../api/errors";
 import type { components } from "../api/schema";
 import { useI18n } from "../i18n";
 import { Button, StatusPill } from "./ui";
+import { Command } from "./WebTvSetupGuide";
 
 type Setup = components["schemas"]["TailscaleSetup"];
 
-const LINUX_COMMAND =
-  "curl -fsSL https://tailscale.com/install.sh | sudo sh && sudo tailscale set --operator=mbl";
+// The restart waits until Tailscale answers, and fails when it cannot start.
+export const LINUX_COMMAND =
+  "curl -fsSL https://tailscale.com/install.sh | sudo sh && sudo systemctl restart tailscaled && sudo tailscale set --operator=mbl";
+
+/** What `LINUX_COMMAND` can help with. */
+export const needsInstall = (setup?: Setup) =>
+  setup?.system === "linux" && ["install", "notAnswering", "otherRunning"].includes(setup.step);
 
 /** An address as a QR code, with the address itself beside it. */
 function QrCode(props: { text: string; label: string }) {
@@ -124,8 +130,16 @@ export default function TailscaleSetup(props: { onStep?: (step: string) => void 
                 }
               >
                 <p class="mbl-help">{t("Open a terminal there and paste this line once:")}</p>
-                <code class="mbl-code">{LINUX_COMMAND}</code>
+                <Command text={LINUX_COMMAND} />
               </Show>
+            </Show>
+            <Show when={at("otherRunning")}>
+              <p style={{ margin: 0 }}>
+                {t(
+                  "Another Tailscale already runs on this computer, probably in a container such as Docker, and two cannot run at the same time. Stop the other one, then paste this line in a terminal there:",
+                )}
+              </p>
+              <Command text={LINUX_COMMAND} />
             </Show>
             <Show when={at("notAnswering")}>
               <p style={{ margin: 0 }}>
@@ -203,9 +217,13 @@ export default function TailscaleSetup(props: { onStep?: (step: string) => void 
               </Show>
               <Show when={!s().httpsAllowed}>
                 <p class="mbl-help">
-                  {t(
-                    "For HTTPS and Funnel, turn on MagicDNS and HTTPS certificates in your Tailscale account.",
-                  )}{" "}
+                  {s().magicDns
+                    ? t(
+                        "For HTTPS and Funnel, turn on HTTPS certificates in your Tailscale account. MagicDNS is already on.",
+                      )
+                    : t(
+                        "For HTTPS and Funnel, turn on MagicDNS and HTTPS certificates in your Tailscale account.",
+                      )}{" "}
                   <a href="https://login.tailscale.com/admin/dns" target="_blank" rel="noreferrer">
                     {t("Open Tailscale DNS settings")}
                   </a>

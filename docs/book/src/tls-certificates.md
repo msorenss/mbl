@@ -41,7 +41,10 @@ For private home networks accessing MBL via LAN IP (e.g., `192.168.1.10`) or mDN
 
 ### Mode 2: Tailscale HTTPS (`*.ts.net`)
 
-For users with Tailscale enabled on their server.
+Two things have to be in place, and **Help me set up Tailscale HTTPS** on the page shows which are:
+
+- Tailscale is connected on the server: **Administration → Network & remote access → Remote access → Tailscale**.
+- **MagicDNS** and **HTTPS Certificates** are on under [DNS](https://login.tailscale.com/admin/dns) on Tailscale's website. They are not in the Tailscale app, and apply to the whole Tailscale network.
 
 1. **How it works:**
    - MBL communicates directly with the local Tailscale daemon (`tailscaled`) via its LocalAPI Unix socket or Windows named pipe.

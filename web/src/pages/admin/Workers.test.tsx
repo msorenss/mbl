@@ -10,8 +10,8 @@ vi.mock("../../context/ToastContext", () => ({ useToast: () => ({ showToast }) }
 
 let dispose: (() => void) | undefined;
 const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
-const button = (text: string) =>
-  [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === text);
+const transcoding = () =>
+  document.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Transcoding"]');
 const ok = (data: unknown) => ({ data, response: new Response() }) as never;
 const node = {
   id: 3,
@@ -52,16 +52,17 @@ it("lets an added computer convert video, and stops that again", async () => {
   dispose = render(() => createComponent(Workers, {}), document.body);
   await tick();
   // The node still names a worker that was removed: it counts as off.
-  button("Let it convert video")?.click();
+  transcoding()?.click();
   await tick();
   expect(put.mock.calls[0]?.[1]).toMatchObject({
     params: { path: { id: 3 } },
     body: { enabled: true },
   });
-  button("Stop converting video")?.click();
+  expect(transcoding()?.getAttribute("aria-checked")).toBe("true");
+  transcoding()?.click();
   await tick();
   expect(put.mock.calls[1]?.[1]).toMatchObject({ body: { enabled: false } });
-  expect(button("Let it convert video")).toBeTruthy();
+  expect(transcoding()?.getAttribute("aria-checked")).toBe("false");
 });
 
 it("says why a computer cannot convert video", async () => {
@@ -71,11 +72,11 @@ it("says why a computer cannot convert video", async () => {
   } as never);
   dispose = render(() => createComponent(Workers, {}), document.body);
   await tick();
-  button("Let it convert video")?.click();
+  transcoding()?.click();
   await tick();
   expect(showToast.mock.calls[0]?.[0]).toMatchObject({
     type: "error",
     message: "no working video encoder",
   });
-  expect(button("Let it convert video")?.disabled).toBe(false);
+  expect(transcoding()?.disabled).toBe(false);
 });

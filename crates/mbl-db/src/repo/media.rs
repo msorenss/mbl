@@ -773,36 +773,7 @@ async fn merge_show_into(
             };
             match twin {
                 // Both have this episode: its files become versions of the kept one.
-                Some(twin) => {
-                    sqlx::query("UPDATE media_versions SET item_id = ? WHERE item_id = ?")
-                        .bind(twin)
-                        .bind(episode)
-                        .execute(&mut **tx)
-                        .await?;
-                    // Multi-episode files link items to versions here as well.
-                    sqlx::query(
-                        "INSERT OR IGNORE INTO item_versions (item_id, version_id)
-                         SELECT ?, version_id FROM item_versions WHERE item_id = ?",
-                    )
-                    .bind(twin)
-                    .bind(episode)
-                    .execute(&mut **tx)
-                    .await?;
-                    sqlx::query(
-                        "INSERT OR IGNORE INTO watch_state
-                           (user_id, item_id, view_offset_ms, view_count, last_viewed_at)
-                         SELECT user_id, ?, view_offset_ms, view_count, last_viewed_at
-                         FROM watch_state WHERE item_id = ?",
-                    )
-                    .bind(twin)
-                    .bind(episode)
-                    .execute(&mut **tx)
-                    .await?;
-                    sqlx::query("DELETE FROM media_items WHERE id = ?")
-                        .bind(episode)
-                        .execute(&mut **tx)
-                        .await?;
-                }
+                Some(twin) => absorb_item(tx, twin, episode).await?,
                 None => {
                     sqlx::query("UPDATE media_items SET parent_id = ? WHERE id = ?")
                         .bind(target)
@@ -816,6 +787,97 @@ async fn merge_show_into(
     }
     sqlx::query("DELETE FROM media_items WHERE id = ?").bind(dup).execute(&mut **tx).await?;
     tracing::info!(kept = keep, merged = dup, "merged duplicate show");
+    Ok(())
+}
+
+/// Makes the files of `dup` versions of `keep`, which also gets what people did with it, and
+/// removes `dup`. What both have stays as it is on `keep`.
+async fn absorb_item(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    keep: i64,
+    dup: i64,
+) -> Result<()> {
+    for sql in [
+        "UPDATE media_versions SET item_id = ? WHERE item_id = ?",
+        // Multi-episode files link items to versions here as well.
+        "UPDATE OR IGNORE item_versions SET item_id = ? WHERE item_id = ?",
+        "UPDATE OR IGNORE watch_state SET item_id = ? WHERE item_id = ?",
+        "UPDATE OR IGNORE watch_history SET item_id = ? WHERE item_id = ?",
+        "UPDATE OR IGNORE favorites SET item_id = ? WHERE item_id = ?",
+        "UPDATE OR IGNORE user_ratings SET item_id = ? WHERE item_id = ?",
+        "UPDATE OR IGNORE playlist_items SET item_id = ? WHERE item_id = ?",
+        "UPDATE OR IGNORE collection_items SET item_id = ? WHERE item_id = ?",
+    ] {
+        sqlx::query(sql).bind(keep).bind(dup).execute(&mut **tx).await?;
+    }
+    sqlx::query("DELETE FROM media_items WHERE id = ?").bind(dup).execute(&mut **tx).await?;
+    Ok(())
+}
+
+/// id, parent, kind, title, year, index, parent index, TMDB id.
+type TreeRow =
+    (i64, Option<i64>, String, String, Option<i64>, Option<i64>, Option<i64>, Option<i64>);
+
+/// Films and artists in `moved`, which just came to `library`, that it had already become one
+/// with those. Shows are left to [`merge_duplicate_shows`]; photos and home videos are never the
+/// same just because they are called the same.
+pub async fn merge_moved_items(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    library: LibraryId,
+    moved: &[i64],
+) -> Result<()> {
+    let rows: Vec<TreeRow> = sqlx::query_as(
+        "SELECT id, parent_id, kind, title, year, idx, parent_idx, tmdb_id FROM media_items
+         WHERE library_id = ? AND kind IN ('movie', 'artist', 'album', 'track') ORDER BY id",
+    )
+    .bind(library.0)
+    .fetch_all(&mut **tx)
+    .await?;
+    let moved: std::collections::HashSet<i64> = moved.iter().copied().collect();
+    let mut children: std::collections::HashMap<i64, Vec<&TreeRow>> =
+        std::collections::HashMap::new();
+    for row in &rows {
+        if let Some(parent) = row.1 {
+            children.entry(parent).or_default().push(row);
+        }
+    }
+    let name = |row: &TreeRow| (row.2.clone(), match_key(&row.3), row.4);
+    let (mut by_name, mut by_tmdb) =
+        (std::collections::HashMap::new(), std::collections::HashMap::new());
+    for row in rows.iter().filter(|r| r.1.is_none() && !moved.contains(&r.0)) {
+        by_name.entry(name(row)).or_insert(row);
+        if let Some(tmdb) = row.7 {
+            by_tmdb.entry((row.2.clone(), tmdb)).or_insert(row);
+        }
+    }
+    let mut same: Vec<(i64, i64)> = Vec::new();
+    for row in rows.iter().filter(|r| r.1.is_none() && moved.contains(&r.0)) {
+        let found = match row.7.and_then(|tmdb| by_tmdb.get(&(row.2.clone(), tmdb))) {
+            Some(found) => Some(found),
+            // Two different films can have one name and year.
+            None => by_name.get(&name(row)).filter(|other| {
+                !match_key(&row.3).is_empty() && (row.7.is_none() || other.7.is_none())
+            }),
+        };
+        same.extend(found.map(|found| (found.0, row.0)));
+    }
+    while let Some((keep, dup)) = same.pop() {
+        let known = children.get(&keep).cloned().unwrap_or_default();
+        for child in children.get(&dup).cloned().unwrap_or_default() {
+            let twin = known.iter().find(|k| {
+                (&k.2, k.5, k.6, match_key(&k.3))
+                    == (&child.2, child.5, child.6, match_key(&child.3))
+            });
+            same.extend(twin.map(|twin| (twin.0, child.0)));
+        }
+        // Before their parent goes, which would take them along; a film's extras too.
+        sqlx::query("UPDATE media_items SET parent_id = ? WHERE parent_id = ?")
+            .bind(keep)
+            .bind(dup)
+            .execute(&mut **tx)
+            .await?;
+        absorb_item(tx, keep, dup).await?;
+    }
     Ok(())
 }
 

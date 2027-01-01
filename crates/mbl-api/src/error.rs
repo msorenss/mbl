@@ -8,6 +8,10 @@ use serde_json::json;
 #[derive(Debug)]
 pub struct ApiError(pub Error);
 
+/// Why the server could not do what was asked, for the log that administrators read.
+#[derive(Debug, Clone)]
+pub(crate) struct FailureReason(pub String);
+
 impl From<Error> for ApiError {
     fn from(err: Error) -> Self {
         Self(err)
@@ -48,6 +52,9 @@ impl IntoResponse for ApiError {
         };
         let body = json!({ "error": { "code": self.0.code(), "message": message } });
         let mut response = (status, Json(body)).into_response();
+        if let Error::Unavailable(reason) = &self.0 {
+            response.extensions_mut().insert(FailureReason(reason.clone()));
+        }
         if let Error::RateLimited { retry_after_secs } = self.0 {
             response.headers_mut().insert(header::RETRY_AFTER, retry_after_secs.into());
         }
@@ -70,5 +77,14 @@ mod tests {
             ApiError(Error::internal(std::io::Error::other("secret"))).status(),
             StatusCode::INTERNAL_SERVER_ERROR
         );
+    }
+
+    #[test]
+    fn the_log_gets_the_reason_for_what_is_unavailable_only() {
+        let reason = |error: Error| {
+            ApiError(error).into_response().extensions().get::<FailureReason>().map(|r| r.0.clone())
+        };
+        assert_eq!(reason(Error::Unavailable("no answer".into())).as_deref(), Some("no answer"));
+        assert!(reason(Error::Validation("a title".into())).is_none());
     }
 }
