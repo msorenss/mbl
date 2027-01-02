@@ -92,6 +92,16 @@ impl Frame {
 
 /// Run the pipeline and decode the frame at 1 s of its first segment.
 async fn run(dir: &Path, input: &Path, video: VideoOp, subtitle: SubtitleOp) -> Frame {
+    run_on(Backend::Software, dir, input, video, subtitle).await
+}
+
+async fn run_on(
+    backend: Backend,
+    dir: &Path,
+    input: &Path,
+    video: VideoOp,
+    subtitle: SubtitleOp,
+) -> Frame {
     let out = Utf8PathBuf::from_path_buf(dir.join("hls")).unwrap();
     std::fs::create_dir_all(out.join("0")).unwrap();
     let pipeline = Pipeline {
@@ -100,7 +110,7 @@ async fn run(dir: &Path, input: &Path, video: VideoOp, subtitle: SubtitleOp) -> 
         video,
         audio: AudioOp::None,
         subtitle,
-        backend: Backend::Software,
+        backend,
         output: HlsOutput {
             dir: out.clone(),
             segment_secs: 6,
@@ -108,7 +118,9 @@ async fn run(dir: &Path, input: &Path, video: VideoOp, subtitle: SubtitleOp) -> 
             renditions: vec![Rendition { name: "0".into(), width: None, max_bitrate: 500_000 }],
         },
     };
-    let args = build_args(&pipeline, &FfmpegCaps::default()).unwrap();
+    // Not every FFmpeg has the card's own tone mapping.
+    let caps = FfmpegCaps { cuda_tonemap: false, ..FfmpegCaps::default() };
+    let args = build_args(&pipeline, &caps).unwrap();
     let result = tokio::process::Command::new("ffmpeg").args(&args).output().await.unwrap();
     assert!(result.status.success(), "{args:?}\n{}", String::from_utf8_lossy(&result.stderr));
     let mut bytes = std::fs::read(out.join("0/init.mp4")).unwrap();
@@ -215,4 +227,62 @@ async fn image_subtitles_are_laid_over_both_eyes() {
     assert!(columns.iter().any(|x| x.abs_diff(32) <= 4), "left eye: {columns:?}");
     assert!(columns.iter().any(|x| x.abs_diff(128 + 32) <= 4), "right eye: {columns:?}");
     assert!(!columns.iter().any(|x| x.abs_diff(64) <= 2), "not where a flat picture has it");
+}
+
+/// The graphics card keeps the picture in its own memory, and the subtitle is laid on outside it.
+/// Only where there is an NVIDIA card.
+#[tokio::test]
+async fn image_subtitles_are_laid_over_a_picture_from_an_nvidia_card() {
+    let works = tokio::process::Command::new("ffmpeg")
+        .args(["-nostdin", "-v", "error", "-f", "lavfi", "-i", "color=s=256x144:d=0.1"])
+        .args(["-vf", "hwupload_cuda", "-c:v", "h264_nvenc", "-f", "null", "-"])
+        .output()
+        .await
+        .unwrap();
+    if !works.status.success() {
+        eprintln!("no NVIDIA card here: not tried");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let sup = dir.path().join("caption.sup");
+    std::fs::write(&sup, pgs_square(256, 144, 60, 40)).unwrap();
+    let input = source(dir.path(), 256, 144, Some(&sup)).await;
+    let hdr = dir.path().join("hdr.mkv");
+    let made = tokio::process::Command::new("ffmpeg")
+        .args(["-nostdin", "-v", "error", "-y", "-i"])
+        .arg(&input)
+        .args(["-map", "0", "-c:s", "copy", "-c:v", "libx265", "-pix_fmt", "yuv420p10le"])
+        .args([
+            "-x265-params",
+            "log-level=none:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc",
+        ])
+        .arg(&hdr)
+        .output()
+        .await
+        .unwrap();
+    assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+    let plain = || encode(None, None, None);
+    let changed = |change: fn(&mut bool, &mut bool, &mut Option<(u32, u32)>)| {
+        let mut video = plain();
+        if let VideoOp::Encode { deinterlace, tonemap, bounds, .. } = &mut video {
+            change(deinterlace, tonemap, bounds);
+        }
+        video
+    };
+    for video in [
+        plain(),
+        encode(Some(256), None, None),
+        changed(|deinterlace, _, _| *deinterlace = true),
+        changed(|_, tonemap, _| *tonemap = true),
+        changed(|_, tonemap, bounds| (*tonemap, *bounds) = (true, Some((256, 144)))),
+        changed(|_, _, bounds| *bounds = Some((256, 144))),
+    ] {
+        let burn = SubtitleOp::BurnImage { index: 1 };
+        let what = format!("{video:?}");
+        let film =
+            if matches!(video, VideoOp::Encode { tonemap: true, .. }) { &hdr } else { &input };
+        let columns = run_on(Backend::Nvenc, dir.path(), film, video, burn).await.bright_columns();
+        assert!(columns.iter().any(|x| x.abs_diff(64) <= 4), "{what}: {columns:?}");
+        assert!(columns.iter().all(|x| x.abs_diff(64) <= 8), "only there, {what}: {columns:?}");
+    }
 }

@@ -90,6 +90,7 @@ pub fn build_args(p: &Pipeline, caps: &FfmpegCaps) -> Result<Vec<OsString>> {
                         *bounds,
                         *index,
                         *eyes,
+                        caps,
                     )?;
                     push_pair(&mut args, "-filter_complex", &graph);
                     push_pair(&mut args, "-map", "[vout]");
@@ -738,6 +739,7 @@ fn build_video_filter_chain_for_backend(
     Ok(chain)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_burn_image_graph(
     backend: Backend,
     deinterlace: bool,
@@ -746,6 +748,7 @@ fn build_burn_image_graph(
     bounds: Option<(u32, u32)>,
     subtitle_stream_index: u32,
     eyes: Option<Eyes>,
+    caps: &FfmpegCaps,
 ) -> Result<String> {
     // One eye's size in the source picture: the subtitle picture is fitted to it and laid
     // over each eye, so a 3D viewer sees the subtitles in both.
@@ -781,42 +784,46 @@ fn build_burn_image_graph(
             None => format!("{video}[0:{subtitle_stream_index}]"),
         }
     };
-    match backend {
-        Backend::Vaapi => {
-            tail.push_str(",format=nv12,hwupload[vout]");
-            let mut pre = Vec::new();
-            if deinterlace {
-                pre.push("deinterlace_vaapi=rate=frame:auto=1");
-            }
-            if tonemap {
-                pre.push("tonemap_vaapi=format=nv12:matrix=bt709:primaries=bt709:transfer=bt709");
-            }
-            pre.push("hwdownload,format=nv12");
-            let graph = format!("{}{tail}", inputs(&format!("[0:v:0]{}[v0];[v0]", pre.join(","))));
-            validate_filter_graph(&graph)?;
-            Ok(graph)
+    // These keep the picture on the graphics card, where the subtitle cannot be laid on it.
+    let on_card = match backend {
+        Backend::Vaapi => Some(("nv12", ",format=nv12,hwupload[vout]")),
+        Backend::Qsv => Some(("nv12", ",format=nv12[vout]")),
+        Backend::Nvenc if tonemap => Some(("nv12", ",format=yuv420p[vout]")),
+        Backend::Nvenc => Some(("yuv420p", ",format=yuv420p[vout]")),
+        _ => None,
+    };
+    let mut pre = Vec::new();
+    if let Some((format, end)) = on_card {
+        tail.push_str(end);
+        pre.push(build_video_filter_chain_for_backend(
+            backend,
+            deinterlace,
+            tonemap,
+            Size::default(),
+            None,
+            None,
+            caps,
+        )?);
+        pre.push(format!("hwdownload,format={format}"));
+    } else {
+        tail.push_str(",format=yuv420p[vout]");
+        if backend == Backend::PiDrmHevc {
+            pre.push(PI_HEVC_DOWNLOAD.to_owned());
         }
-        _ => {
-            tail.push_str(",format=yuv420p[vout]");
-            let mut pre = Vec::new();
-            if backend == Backend::PiDrmHevc {
-                pre.push(PI_HEVC_DOWNLOAD.to_owned());
-            }
-            if deinterlace {
-                pre.push("yadif=mode=send_frame:parity=auto:deint=all".to_owned());
-            }
-            if tonemap {
-                pre.push(software_tonemap_chain());
-            }
-            let graph = if pre.is_empty() {
-                format!("{}{tail}", inputs("[0:v:0]"))
-            } else {
-                format!("{}{tail}", inputs(&format!("[0:v:0]{}[v0];[v0]", pre.join(","))))
-            };
-            validate_filter_graph(&graph)?;
-            Ok(graph)
+        if deinterlace {
+            pre.push("yadif=mode=send_frame:parity=auto:deint=all".to_owned());
+        }
+        if tonemap {
+            pre.push(software_tonemap_chain());
         }
     }
+    let graph = if pre.is_empty() {
+        format!("{}{tail}", inputs("[0:v:0]"))
+    } else {
+        format!("{}{tail}", inputs(&format!("[0:v:0]{}[v0];[v0]", pre.join(","))))
+    };
+    validate_filter_graph(&graph)?;
+    Ok(graph)
 }
 
 fn push_video_encoder(

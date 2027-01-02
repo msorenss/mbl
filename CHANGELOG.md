@@ -5,6 +5,7 @@ All notable changes to this project are documented here. The format is based on 
 ## [Unreleased]
 
 ### Fixed
+- **Picture subtitles (Blu-ray and DVD) in films that an NVIDIA or Intel graphics card converts:** the film did not start with them on. The card kept the picture in its own memory, where the subtitles cannot be laid on it, so the conversion stopped at once; with a storage node the server then had to convert the film itself, and "timed out waiting for HLS segment" followed on a Raspberry Pi. Update MBL on the computer that converts.
 - **Back to DuckDNS and Let's Encrypt:** the HTTPS page remembers the name and the verification while a Tailscale or local certificate is in use. They were gone after the change, and a new request then tried port 80.
 
 ## [3.6.4] - 2027-01-02

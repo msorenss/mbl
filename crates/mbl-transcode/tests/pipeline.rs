@@ -1499,3 +1499,35 @@ fn arm_boards_encode_with_a_faster_preset_and_others_keep_veryfast() {
     );
     assert_eq!(config.caps.preset, "superfast");
 }
+
+/// No card is needed to see that the picture leaves it before the subtitle is laid on.
+#[test]
+fn image_subtitles_are_laid_on_outside_the_graphics_card() {
+    for (backend, download) in [
+        (Backend::Nvenc, "hwdownload,format=yuv420p[v0];[v0][0:3]overlay"),
+        (Backend::Qsv, "hwdownload,format=nv12[v0];[v0][0:3]overlay"),
+        (Backend::Vaapi, "hwdownload,format=nv12[v0];[v0][0:3]overlay"),
+    ] {
+        let burn = Pipeline {
+            input: Utf8PathBuf::from("/media/film.mkv"),
+            start_ms: 0,
+            video: VideoOp::Encode {
+                bounds: None,
+                height: None,
+                eyes: None,
+                max_frame_rate: None,
+                codec: VideoCodec::H264,
+                width: Some(1280),
+                max_bitrate: 4_000_000,
+                deinterlace: false,
+                tonemap: false,
+            },
+            audio: AudioOp::None,
+            subtitle: SubtitleOp::BurnImage { index: 3 },
+            output: default_output(),
+            backend,
+        };
+        let args = args_to_strings(&burn, &FfmpegCaps::default()).join(" ");
+        assert!(args.contains(download), "{args}");
+    }
+}
