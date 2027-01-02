@@ -765,6 +765,12 @@ fn build_video_filter_chain_for_backend(
     Ok(chain)
 }
 
+/// FFmpeg repeats the subtitle picture many times over, far more often than the film has pictures
+/// when the sound comes in small packets (TrueHD has about 1200 a second), and each one would be
+/// scaled: a 4K film was then converted at a fifth of the speed it is watched at. A picture that
+/// is left out here comes again with the next packet.
+const THIN_SUBTITLES: &str = r"select=isnan(prev_selected_t)+gte(t-prev_selected_t\,0.03)";
+
 #[allow(clippy::too_many_arguments)]
 fn build_burn_image_graph(
     backend: Backend,
@@ -818,7 +824,7 @@ fn build_burn_image_graph(
                 let (a, b) = crops(packing);
                 format!(
                     "{video}split[mbl_eye_a][mbl_eye_b];[mbl_eye_a]{a}[mbl_eye_l];[mbl_eye_b]{b}[mbl_eye_r];\
-                     [0:{subtitle_stream_index}]scale={w}:{h},split[mbl_eye_sa][mbl_eye_sb];\
+                     [0:{subtitle_stream_index}]{THIN_SUBTITLES},scale={w}:{h},split[mbl_eye_sa][mbl_eye_sb];\
                      [mbl_eye_l][mbl_eye_sa]overlay=eof_action=pass[mbl_eye_ol];\
                      [mbl_eye_r][mbl_eye_sb]overlay=eof_action=pass[mbl_eye_or];"
                 )
@@ -826,8 +832,8 @@ fn build_burn_image_graph(
             // A subtitle is drawn for a picture of its own size, often 1920×1080 for a 4K film or
             // for one without its black bars: as wide as the film, and from its lower edge.
             None => format!(
-                "{video}null[mbl_film];[0:{subtitle_stream_index}][mbl_film]\
-                 scale2ref=w=iw:h=ow/mdar[mbl_sub][mbl_ref];[mbl_ref][mbl_sub]"
+                "{video}null[mbl_film];[0:{subtitle_stream_index}]{THIN_SUBTITLES}[mbl_thin];\
+                 [mbl_thin][mbl_film]scale2ref=w=iw:h=ow/mdar[mbl_sub][mbl_ref];[mbl_ref][mbl_sub]"
             ),
         }
     };

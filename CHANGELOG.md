@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format is based on 
 ### Fixed
 - **Picture subtitles (Blu-ray and DVD) in films that an NVIDIA or Intel graphics card converts:** the film did not start with them on. The card kept the picture in its own memory, where the subtitles cannot be laid on it, so the conversion stopped at once; with a storage node the server then had to convert the film itself, and "timed out waiting for HLS segment" followed on a Raspberry Pi. Update MBL on the computer that converts.
 - **HDR films in 4K that an NVIDIA card converts for a screen without HDR** no longer stop all the time. Where FFmpeg cannot convert the colours with CUDA, as in the one that comes with MBL for Windows, the processor did it in full 4K, slower than the film is watched. The card does it now, and makes the picture 1920 pixels wide first.
+- **Picture subtitles in a film with Dolby TrueHD sound** (Atmos on most 4K discs) no longer make the conversion many times slower than the film. FFmpeg repeated the subtitle picture for every small piece of sound, and each one was scaled.
 - **Picture subtitles land in the right place** also when they are drawn for another picture size than the film's: in a 4K film they came small in the upper left part, and in a film without its black bars they could fall below the picture.
 - **Back to DuckDNS and Let's Encrypt:** the HTTPS page remembers the name and the verification while a Tailscale or local certificate is in use. They were gone after the change, and a new request then tried port 80.
 
