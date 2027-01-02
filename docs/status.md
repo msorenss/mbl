@@ -10,8 +10,8 @@ _Last changed: 2027-01-01, by Server._
 
 | | |
 |---|---|
-| Latest release | `v3.6.3` (2027-01-01) |
-| Next version | `3.6.4`: faults the trial of 3.6.3 with a storage node found (films that stopped, subtitles that did not come). Then `3.7.0`, not started; what it holds is in [backlog.md](backlog.md) |
+| Latest release | `v3.6.4` (2027-01-02) |
+| Next version | `3.7.0`, not started; what it holds is in [backlog.md](backlog.md). `3.6.5` first if the trials of 3.6.4 find faults |
 | Next free migration | `0078` |
 | Next free ADR, routes, MCP tools | see the folders; no numbers are reserved |
 | Locked | the karaoke and lyrics API as of `v3.6.1`: add fields, do not change or remove any, because the apps are being built on it |
@@ -20,7 +20,7 @@ _Last changed: 2027-01-01, by Server._
 
 | Session | Owns | Doing now | Branch |
 |---|---|---|---|
-| Server | server, web, releases of this repository; keeps this page | 3.6.4: playback and subtitles from storage nodes | `fix/3.6.4`, local |
+| Server | server, web, releases of this repository; keeps this page | the trials of 3.6.4: nodes, Tailscale, Funnel, email | none |
 | Android | the apps for phone, TV and Quest (MBL-Android) | the apps' part of 3.6.1: one karaoke button at a time, new texts, `placedMs` | local in MBL-Android |
 | Pi A | trials and parts for the Raspberry Pi with an NPU | nothing in progress | none |
 | Pi B | trials and parts for the second Raspberry Pi | nothing in progress | none |
