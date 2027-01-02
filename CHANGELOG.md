@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [3.6.4] - 2027-01-02
+
 ### Fixed
 - **Films that a storage node converts** no longer stop although the next part has already arrived. On a connection slower than the graphics card, the node told the server what it had sent only after a whole row of parts, and the film waited for that. It tells about once a second now, and does not convert further ahead than the connection can follow. After a jump in the film it stops sending the old place at once. Update MBL on that computer too.
 - **Subtitles inside a film on a storage node** are taken out by that computer, and only the text goes over the network. The server read the whole film over the network for them, which could take longer than the film was watched and slowed down the playback meanwhile. A node from before this version, or one without FFmpeg, works as it did.
