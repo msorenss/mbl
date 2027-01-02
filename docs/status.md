@@ -4,14 +4,14 @@ Several sessions work on MBL at the same time, on different machines. This page 
 
 This repository is public. Write only the state of the work here: no names of people, places or networks, no addresses, and nothing about anyone's library or cameras.
 
-_Last changed: 2027-01-01, by Server._
+_Last changed: 2027-01-02, by Server._
 
 ## State
 
 | | |
 |---|---|
 | Latest release | `v3.6.4` (2027-01-02) |
-| Next version | `3.7.0`, not started; what it holds is in [backlog.md](backlog.md). `3.6.5` first if the trials of 3.6.4 find faults |
+| Next version | `3.7.0`, started; what it holds is in [backlog.md](backlog.md). There is no 3.6.5: the faults found in the trials of 3.6.4 are fixed on `fix/remember-duckdns` and come with 3.7.0 |
 | Next free migration | `0078` |
 | Next free ADR, routes, MCP tools | see the folders; no numbers are reserved |
 | Locked | the karaoke and lyrics API as of `v3.6.1`: add fields, do not change or remove any, because the apps are being built on it |
@@ -20,7 +20,7 @@ _Last changed: 2027-01-01, by Server._
 
 | Session | Owns | Doing now | Branch |
 |---|---|---|---|
-| Server | server, web, releases of this repository; keeps this page | the trials of 3.6.4: nodes, Tailscale, Funnel, email | none |
+| Server | server, web, releases of this repository; keeps this page | the fixes from the trials of 3.6.4, then 3.7.0 | `fix/remember-duckdns` |
 | Android | the apps for phone, TV and Quest (MBL-Android) | the apps' part of 3.6.1: one karaoke button at a time, new texts, `placedMs` | local in MBL-Android |
 | Pi A | trials and parts for the Raspberry Pi with an NPU | nothing in progress | none |
 | Pi B | trials and parts for the second Raspberry Pi | nothing in progress | none |
