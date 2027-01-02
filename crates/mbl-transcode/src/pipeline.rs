@@ -324,6 +324,9 @@ pub struct FfmpegCaps {
     /// `hwupload_cuda`.
     #[serde(default = "yes")]
     pub cuda_tonemap: bool,
+    /// NVENC without `tonemap_cuda`: tone map with libplacebo (Vulkan) on the card, tried and found to work.
+    #[serde(default)]
+    pub card_tonemap: bool,
 }
 
 fn yes() -> bool {
@@ -332,7 +335,13 @@ fn yes() -> bool {
 
 impl Default for FfmpegCaps {
     fn default() -> Self {
-        Self { preset: "veryfast".to_owned(), crf: 21, threads: None, cuda_tonemap: true }
+        Self {
+            preset: "veryfast".to_owned(),
+            crf: 21,
+            threads: None,
+            cuda_tonemap: true,
+            card_tonemap: false,
+        }
     }
 }
 

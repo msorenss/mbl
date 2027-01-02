@@ -62,6 +62,8 @@ pub struct DaemonOptions {
     /// The FFmpeg has `tonemap_cuda`. Gyan's essentials build has not; NVENC then tone maps
     /// with zscale.
     pub cuda_tonemap: bool,
+    /// Without it, the card tone maps with libplacebo (Vulkan).
+    pub card_tonemap: bool,
     pub node: Option<LocalNode>,
 }
 
@@ -71,10 +73,18 @@ impl DaemonOptions {
         info!(ffmpeg = %ffmpeg.display(), "testing video encoders");
         tokio::task::spawn_blocking(move || {
             let encoders = detect_encoders(&ffmpeg);
+            let filters = mbl_hwaccel::ffmpeg::probe_ffmpeg(&ffmpeg);
+            let cuda_tonemap = filters.supports_tonemap_cuda;
+            let card_tonemap = !cuda_tonemap
+                && filters.supports_libplacebo
+                && encoders.iter().any(|e| e.backend == Backend::Nvenc.as_str())
+                && mbl_transcode::card_tonemap_works(&ffmpeg);
+            info!(cuda_tonemap, card_tonemap, "HDR on the graphics card");
             Self {
                 max_jobs: default_max_jobs(&encoders),
                 encoders,
-                cuda_tonemap: mbl_hwaccel::ffmpeg::probe_ffmpeg(&ffmpeg).supports_tonemap_cuda,
+                cuda_tonemap,
+                card_tonemap,
                 ffmpeg,
                 pause_while_gaming: true,
                 work_dir: std::env::temp_dir().join("mbl-worker"),
@@ -555,8 +565,12 @@ async fn run_job(
     for rendition in &job.renditions {
         std::fs::create_dir_all(dir.path().join(rendition))?;
     }
-    let cuda_tonemap = opts.cuda_tonemap;
-    let args = build_args(&pipeline, &FfmpegCaps { cuda_tonemap, ..FfmpegCaps::default() })?;
+    let caps = FfmpegCaps {
+        cuda_tonemap: opts.cuda_tonemap,
+        card_tonemap: opts.card_tonemap,
+        ..FfmpegCaps::default()
+    };
+    let args = build_args(&pipeline, &caps)?;
     info!(
         job_id = job.job_id,
         backend = pipeline.backend.as_str(),

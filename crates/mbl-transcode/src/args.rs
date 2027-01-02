@@ -280,7 +280,7 @@ fn build_abr_ladder_args(
                 pre_filters.push("yadif_cuda=mode=send_frame:parity=auto:deint=all".to_owned());
             }
             if tonemap {
-                pre_filters.extend(nvenc_tonemap(caps.cuda_tonemap, Size::default()));
+                pre_filters.extend(nvenc_tonemap(caps, Size::default()));
             }
         }
         _ => {
@@ -576,25 +576,51 @@ fn stack(packing: Packing) -> &'static str {
 /// Frames from the Pi's HEVC decoder (`PiDrmHevc`), downloaded as 8-bit NV12.
 const PI_HEVC_DOWNLOAD: &str = "hwdownload,format=nv12";
 
+/// Tone mapping on the card, for frames in the computer's memory and back there. Without the
+/// peak detection, as on the processor: the picture's brightness does not wander.
+/// (`tonemap_opencl` is as fast, but always detects the peak and the brightness wanders.)
+const CARD_TONEMAP: &str = "libplacebo=tonemapping=hable:peak_detect=false:colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:format=nv12";
+
+/// Tries tone mapping with libplacebo (Vulkan) on the card. That FFmpeg has the filter does not say that
+/// the computer can run it. Takes up to a second.
+pub fn card_tonemap_works(ffmpeg: &std::path::Path) -> bool {
+    std::process::Command::new(ffmpeg)
+        .args(["-nostdin", "-v", "error", "-f", "lavfi"])
+        .args(["-i", "color=s=256x144:d=0.2"])
+        .arg("-vf")
+        .arg(format!(
+            "format=p010le,setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,{CARD_TONEMAP}"
+        ))
+        .args(["-f", "null", "-"])
+        .stdin(std::process::Stdio::null())
+        .output()
+        .is_ok_and(|out| out.status.success())
+}
+
+/// The widest picture tone mapped without `tonemap_cuda`: 4K is then slower than it is watched.
+const TONEMAP_WIDTH: u32 = 1920;
+
 /// HDR → SDR for NVENC: on the card with `tonemap_cuda`, otherwise (FFmpeg builds without it,
-/// such as Gyan's essentials build that MBL ships on Windows) download the frames, tone map
-/// with zscale on the processor and upload them again. Scaling first on the card (`width`)
-/// keeps the processor's share small. Ends in CUDA `nv12` frames either way.
-fn nvenc_tonemap(cuda: bool, size: Size) -> Vec<String> {
+/// such as Gyan's builds that MBL ships on Windows) download the frames, tone map them with
+/// libplacebo or else with zscale on the processor, and upload them again. The card first makes the
+/// picture no wider than [`TONEMAP_WIDTH`]. Ends in CUDA `nv12` frames either way.
+fn nvenc_tonemap(caps: &FfmpegCaps, size: Size) -> Vec<String> {
     let (h, sq) = (size.height_expr(), size.square());
-    if cuda {
+    if caps.cuda_tonemap {
         let mut out = vec!["tonemap_cuda=tonemap=hable:desat=0:format=nv12".to_owned()];
         if let Some(w) = size.width {
             out.push(format!("scale_cuda=w={w}:h={h}:format=nv12{sq}"));
         }
         return out;
     }
-    let mut out = Vec::new();
-    if let Some(w) = size.width {
-        out.push(format!("scale_cuda=w={w}:h={h}{sq}"));
-    }
+    let mut out = vec![match size.width {
+        // A squeezed 3D picture has its own height, and is left as it is.
+        Some(w) if size.height.is_some() => format!("scale_cuda=w={w}:h={h}{sq}"),
+        Some(w) => format!("scale_cuda=w={}:h={h}{sq}", w.min(TONEMAP_WIDTH)),
+        None => format!(r"scale_cuda=w=min({TONEMAP_WIDTH}\,iw):h=-2"),
+    }];
     out.push("hwdownload,format=p010le".to_owned());
-    out.push(software_tonemap_chain());
+    out.push(if caps.card_tonemap { CARD_TONEMAP.to_owned() } else { software_tonemap_chain() });
     out.push("format=nv12,hwupload_cuda".to_owned());
     out
 }
@@ -694,7 +720,7 @@ fn build_video_filter_chain_for_backend(
                 filters.push("yadif_cuda=mode=send_frame:parity=auto:deint=all".to_owned());
             }
             if tonemap {
-                filters.extend(nvenc_tonemap(caps.cuda_tonemap, size));
+                filters.extend(nvenc_tonemap(caps, size));
             } else if let Some(w) = width {
                 filters.push(format!("scale_cuda=w={w}:h={h}:format=yuv420p{sq}"));
             } else if !tonemap {
@@ -753,20 +779,36 @@ fn build_burn_image_graph(
     // One eye's size in the source picture: the subtitle picture is fitted to it and laid
     // over each eye, so a 3D viewer sees the subtitles in both.
     let eye = eyes.and_then(|e| {
-        let (w, h) = e.source?;
+        let (mut w, mut h) = e.source?;
+        if backend == Backend::Nvenc && tonemap && !caps.cuda_tonemap && w > TONEMAP_WIDTH {
+            // `nvenc_tonemap` makes the picture smaller first.
+            h = (f64::from(h) * f64::from(TONEMAP_WIDTH) / f64::from(w) / 2.0).round() as u32 * 2;
+            w = TONEMAP_WIDTH;
+        }
         Some(match e.packing {
             Packing::SideBySide => (e.packing, w / 2 / 2 * 2, h),
             Packing::TopBottom => (e.packing, w, h / 2 / 2 * 2),
         })
     });
+    // These keep the picture on the graphics card, where the subtitle cannot be laid on it.
+    let on_card = match backend {
+        Backend::Vaapi => Some(("nv12", ",format=nv12,hwupload[vout]")),
+        Backend::Qsv => Some(("nv12", ",format=nv12[vout]")),
+        Backend::Nvenc if tonemap => Some(("nv12", ",format=yuv420p[vout]")),
+        Backend::Nvenc => Some(("yuv420p", ",format=yuv420p[vout]")),
+        _ => None,
+    };
+    // The card makes a flat picture its final size before the subtitle is laid on it.
+    let card_size =
+        if on_card.is_some() && eye.is_none() && bounds.is_none() { size } else { Size::default() };
     let mut tail = match eye {
         Some((packing, _, _)) => format!("[mbl_eye_ol][mbl_eye_or]{}", stack(packing)),
-        None => String::from("overlay=eof_action=pass"),
+        None => String::from("overlay=x=0:y=H-h:eof_action=pass"),
     };
     if let Some((w, h)) = bounds {
         tail.push(',');
         tail.push_str(&bounded_scale(w, h));
-    } else if let Some(w) = size.width {
+    } else if let Some(w) = size.width.filter(|_| card_size.width.is_none()) {
         tail.push_str(&format!(",scale=w={w}:h={}{}", size.height_expr(), size.square()));
     }
     // The picture (after `pre`) and the subtitle stream, ready for the tail.
@@ -781,16 +823,13 @@ fn build_burn_image_graph(
                      [mbl_eye_r][mbl_eye_sb]overlay=eof_action=pass[mbl_eye_or];"
                 )
             }
-            None => format!("{video}[0:{subtitle_stream_index}]"),
+            // A subtitle is drawn for a picture of its own size, often 1920×1080 for a 4K film or
+            // for one without its black bars: as wide as the film, and from its lower edge.
+            None => format!(
+                "{video}null[mbl_film];[0:{subtitle_stream_index}][mbl_film]\
+                 scale2ref=w=iw:h=ow/mdar[mbl_sub][mbl_ref];[mbl_ref][mbl_sub]"
+            ),
         }
-    };
-    // These keep the picture on the graphics card, where the subtitle cannot be laid on it.
-    let on_card = match backend {
-        Backend::Vaapi => Some(("nv12", ",format=nv12,hwupload[vout]")),
-        Backend::Qsv => Some(("nv12", ",format=nv12[vout]")),
-        Backend::Nvenc if tonemap => Some(("nv12", ",format=yuv420p[vout]")),
-        Backend::Nvenc => Some(("yuv420p", ",format=yuv420p[vout]")),
-        _ => None,
     };
     let mut pre = Vec::new();
     if let Some((format, end)) = on_card {
@@ -799,7 +838,7 @@ fn build_burn_image_graph(
             backend,
             deinterlace,
             tonemap,
-            Size::default(),
+            card_size,
             None,
             None,
             caps,

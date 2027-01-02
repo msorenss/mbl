@@ -75,6 +75,7 @@ async fn worker_encodes_session_and_server_takes_over_when_it_leaves() {
         pause_while_gaming: false,
         work_dir: work.path().to_path_buf(),
         cuda_tonemap: false,
+        card_tonemap: false,
         node: None,
     };
     let stop = CancellationToken::new();

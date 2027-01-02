@@ -87,11 +87,15 @@ pub(crate) async fn build_runtime(
         hls_cfg.max_video_sessions = usize::try_from(config.transcode.max_sessions).unwrap_or(1);
     }
     hls_cfg.ahead_segments = config.transcode.ahead_segments.max(1);
-    // Gyan's essentials FFmpeg (Windows) has no `tonemap_cuda`: NVENC then tone maps HDR with
-    // zscale on the processor instead of leaving the colours pale.
+    // Gyan's FFmpeg (Windows) has no `tonemap_cuda`: NVENC then tone maps HDR with libplacebo, or
+    // with zscale on the processor, instead of leaving the colours pale.
     if tools.is_some() && !profile.is_pi_or_arm() {
-        hls_cfg.caps.cuda_tonemap =
-            mbl_hwaccel::probe_ffmpeg(&hls_cfg.ffmpeg_bin).supports_tonemap_cuda;
+        let filters = mbl_hwaccel::probe_ffmpeg(&hls_cfg.ffmpeg_bin);
+        hls_cfg.caps.cuda_tonemap = filters.supports_tonemap_cuda;
+        hls_cfg.caps.card_tonemap = !filters.supports_tonemap_cuda
+            && filters.supports_libplacebo
+            && filters.has_encoder("h264_nvenc")
+            && mbl_transcode::card_tonemap_works(&hls_cfg.ffmpeg_bin);
     }
     hls_cfg.temp_quota_bytes = transcode_quota;
     let hls_manager = mbl_transcode::SessionManager::new(hls_cfg)?;

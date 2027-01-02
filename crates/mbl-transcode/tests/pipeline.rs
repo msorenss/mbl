@@ -802,6 +802,18 @@ fn hardware_backends_tonemap_and_abr_ladder_args() {
     );
     assert!(vf.ends_with("format=nv12,hwupload_cuda"), "{vf}");
     assert!(zscale_args.windows(2).any(|w| w == ["-c:v", "av1_nvenc"]));
+    // A 4K film is made smaller first: in full size it is slower than it is watched. With
+    // libplacebo the card tone maps too.
+    let mut film = nvenc.clone();
+    if let VideoOp::Encode { width, .. } = &mut film.video {
+        *width = None;
+    }
+    let small = r"scale_cuda=w=min(1920\,iw):h=-2,hwdownload,format=p010le";
+    let args = args_to_strings(&film, &no_cuda_tonemap);
+    assert!(args.iter().any(|a| a.contains(&format!("{small},zscale"))), "{args:?}");
+    let card = FfmpegCaps { card_tonemap: true, ..no_cuda_tonemap.clone() };
+    let args = args_to_strings(&film, &card);
+    assert!(args.iter().any(|a| a.contains(&format!("{small},libplacebo="))));
     // The ABR ladder tone maps once before the split.
     let ladder = Pipeline {
         output: HlsOutput {
@@ -1504,9 +1516,9 @@ fn arm_boards_encode_with_a_faster_preset_and_others_keep_veryfast() {
 #[test]
 fn image_subtitles_are_laid_on_outside_the_graphics_card() {
     for (backend, download) in [
-        (Backend::Nvenc, "hwdownload,format=yuv420p[v0];[v0][0:3]overlay"),
-        (Backend::Qsv, "hwdownload,format=nv12[v0];[v0][0:3]overlay"),
-        (Backend::Vaapi, "hwdownload,format=nv12[v0];[v0][0:3]overlay"),
+        (Backend::Nvenc, "hwdownload,format=yuv420p[v0];[v0]null[mbl_film];[0:3]"),
+        (Backend::Qsv, "hwdownload,format=nv12[v0];[v0]null[mbl_film];[0:3]"),
+        (Backend::Vaapi, "hwdownload,format=nv12[v0];[v0]null[mbl_film];[0:3]"),
     ] {
         let burn = Pipeline {
             input: Utf8PathBuf::from("/media/film.mkv"),
@@ -1529,5 +1541,8 @@ fn image_subtitles_are_laid_on_outside_the_graphics_card() {
         };
         let args = args_to_strings(&burn, &FfmpegCaps::default()).join(" ");
         assert!(args.contains(download), "{args}");
+        // Made its final size on the card, before the subtitle.
+        assert!(args.find("w=1280").unwrap() < args.find("hwdownload").unwrap(), "{args}");
+        assert_eq!(args.matches("w=1280").count(), 1, "{args}");
     }
 }

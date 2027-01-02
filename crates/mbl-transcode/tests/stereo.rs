@@ -92,11 +92,12 @@ impl Frame {
 
 /// Run the pipeline and decode the frame at 1 s of its first segment.
 async fn run(dir: &Path, input: &Path, video: VideoOp, subtitle: SubtitleOp) -> Frame {
-    run_on(Backend::Software, dir, input, video, subtitle).await
+    run_on(Backend::Software, false, dir, input, video, subtitle).await
 }
 
 async fn run_on(
     backend: Backend,
+    card_tonemap: bool,
     dir: &Path,
     input: &Path,
     video: VideoOp,
@@ -119,7 +120,7 @@ async fn run_on(
         },
     };
     // Not every FFmpeg has the card's own tone mapping.
-    let caps = FfmpegCaps { cuda_tonemap: false, ..FfmpegCaps::default() };
+    let caps = FfmpegCaps { cuda_tonemap: false, card_tonemap, ..FfmpegCaps::default() };
     let args = build_args(&pipeline, &caps).unwrap();
     let result = tokio::process::Command::new("ffmpeg").args(&args).output().await.unwrap();
     assert!(result.status.success(), "{args:?}\n{}", String::from_utf8_lossy(&result.stderr));
@@ -229,6 +230,25 @@ async fn image_subtitles_are_laid_over_both_eyes() {
     assert!(!columns.iter().any(|x| x.abs_diff(64) <= 2), "not where a flat picture has it");
 }
 
+/// A 4K film with subtitles drawn for 1920×1080, and a film without the black bars its subtitles
+/// were drawn for.
+#[tokio::test]
+async fn image_subtitles_fit_a_film_of_another_size() {
+    for (film, canvas, at, x) in
+        [((256, 144), (128, 72), (30, 40), 68), ((256, 108), (256, 144), (60, 130), 64)]
+    {
+        let dir = tempfile::tempdir().unwrap();
+        let sup = dir.path().join("caption.sup");
+        std::fs::write(&sup, pgs_square(canvas.0, canvas.1, at.0, at.1)).unwrap();
+        let input = source(dir.path(), film.0, film.1, Some(&sup)).await;
+        let burn = SubtitleOp::BurnImage { index: 1 };
+        let columns =
+            run(dir.path(), &input, encode(None, None, None), burn).await.bright_columns();
+        assert!(columns.iter().any(|c| c.abs_diff(x) <= 4), "{film:?}: {columns:?}");
+        assert!(columns.iter().all(|c| c.abs_diff(x) <= 12), "{film:?}: {columns:?}");
+    }
+}
+
 /// The graphics card keeps the picture in its own memory, and the subtitle is laid on outside it.
 /// Only where there is an NVIDIA card.
 #[tokio::test]
@@ -281,8 +301,13 @@ async fn image_subtitles_are_laid_over_a_picture_from_an_nvidia_card() {
         let what = format!("{video:?}");
         let film =
             if matches!(video, VideoOp::Encode { tonemap: true, .. }) { &hdr } else { &input };
-        let columns = run_on(Backend::Nvenc, dir.path(), film, video, burn).await.bright_columns();
-        assert!(columns.iter().any(|x| x.abs_diff(64) <= 4), "{what}: {columns:?}");
-        assert!(columns.iter().all(|x| x.abs_diff(64) <= 8), "only there, {what}: {columns:?}");
+        let on_card = mbl_transcode::card_tonemap_works(Path::new("ffmpeg"));
+        for on_card in [false, on_card] {
+            let (video, burn) = (video.clone(), burn.clone());
+            let frame = run_on(Backend::Nvenc, on_card, dir.path(), film, video, burn).await;
+            let columns = frame.bright_columns();
+            assert!(columns.iter().any(|x| x.abs_diff(64) <= 4), "{what}: {columns:?}");
+            assert!(columns.iter().all(|x| x.abs_diff(64) <= 8), "only there, {what}: {columns:?}");
+        }
     }
 }
