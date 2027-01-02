@@ -2649,6 +2649,7 @@ dependencies = [
  "axum",
  "clap",
  "dunce",
+ "mbl-analysis",
  "mbl-auth",
  "mbl-core",
  "mbl-parser",
@@ -2988,6 +2989,7 @@ name = "mbl-worker"
 version = "3.6.3"
 dependencies = [
  "anyhow",
+ "axum",
  "camino",
  "clap",
  "mbl-core",

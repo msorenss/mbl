@@ -174,10 +174,9 @@ pub async fn extract_or_convert_subtitle(
 
     if !output.status.success() {
         let _ = tokio::fs::remove_file(&tmp_path).await;
-        let stderr = String::from_utf8_lossy(&output.stderr);
         return Err(Error::Unavailable(format!(
             "ffmpeg subtitle conversion failed: {}",
-            stderr.trim()
+            complaint(&output.stderr, input_path)
         )));
     }
 
@@ -191,8 +190,41 @@ pub fn cached_vtt_path(cache_dir: &Path, part_id: PartId, stream_index: u32) -> 
     cache_dir.join("subtitles").join(format!("{}_{}.vtt", part_id.0, stream_index))
 }
 
+/// The tracks of `indices` that are not in the cache as WebVTT.
+pub async fn missing_vtt(cache_dir: &Path, part_id: PartId, indices: &[u32]) -> Vec<u32> {
+    let mut missing = Vec::new();
+    for &index in indices {
+        let cached = tokio::fs::metadata(cached_vtt_path(cache_dir, part_id, index)).await;
+        if !cached.is_ok_and(|m| m.is_file() && m.len() > 0) {
+            missing.push(index);
+        }
+    }
+    missing
+}
+
+/// Puts a track that was converted elsewhere into the cache.
+pub async fn cache_subtitle(
+    cache_dir: &Path,
+    part_id: PartId,
+    stream_index: u32,
+    format: SubtitleFormat,
+    text: &str,
+) -> Result<()> {
+    let to = cached_vtt_path(cache_dir, part_id, stream_index).with_extension(format.extension());
+    let unique = SUBTITLE_TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let tmp = to.with_extension(format!("{unique}.tmp"));
+    tokio::fs::create_dir_all(cache_dir.join("subtitles")).await.map_err(Error::internal)?;
+    tokio::fs::write(&tmp, text).await.map_err(Error::internal)?;
+    tokio::fs::rename(&tmp, &to).await.map_err(Error::internal)
+}
+
+/// What FFmpeg said, without the name of the film: the address of one on a storage node opens it.
+fn complaint(stderr: &[u8], input: &Path) -> String {
+    String::from_utf8_lossy(stderr).trim().replace(&*input.to_string_lossy(), "the film")
+}
+
 /// One batch extraction per part at a time; a second caller waits and then finds the files.
-fn part_lock(part_id: PartId) -> std::sync::Arc<tokio::sync::Mutex<()>> {
+pub fn part_lock(part_id: PartId) -> std::sync::Arc<tokio::sync::Mutex<()>> {
     static LOCKS: std::sync::OnceLock<
         std::sync::Mutex<std::collections::HashMap<i64, std::sync::Weak<tokio::sync::Mutex<()>>>>,
     > = std::sync::OnceLock::new();
@@ -232,13 +264,7 @@ pub async fn extract_embedded_vtt(
     use tokio::io::AsyncReadExt;
     let lock = part_lock(part_id);
     let _guard = lock.lock().await;
-    let mut missing = Vec::new();
-    for &index in indices {
-        let cached = tokio::fs::metadata(cached_vtt_path(cache_dir, part_id, index)).await;
-        if !cached.is_ok_and(|m| m.is_file() && m.len() > 0) {
-            missing.push(index);
-        }
-    }
+    let missing = missing_vtt(cache_dir, part_id, indices).await;
     if missing.is_empty() && audio.is_none() {
         return Ok(0);
     }
@@ -306,7 +332,7 @@ pub async fn extract_embedded_vtt(
         cleanup(&outputs);
         return Err(Error::Unavailable(format!(
             "ffmpeg subtitle extraction failed: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
+            complaint(&output.stderr, media_path)
         )));
     }
     let mut written = 0;

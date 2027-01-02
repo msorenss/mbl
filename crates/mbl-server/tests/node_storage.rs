@@ -4,6 +4,7 @@
 mod common;
 
 use std::net::SocketAddr;
+use std::sync::Arc;
 
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
@@ -11,6 +12,7 @@ use common::TestApp;
 use mbl_core::{Actor, LibraryKind, NodeId, UserId};
 use mbl_node::Unreadable;
 use serde_json::json;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 async fn make_clip(path: &std::path::Path) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -434,6 +436,121 @@ async fn subtitles_beside_a_film_and_covers_inside_music_come_along() {
     assert_eq!(pair.sync().await, 1);
     let subtitles = "SELECT COUNT(*) FROM streams WHERE external_path IS NOT NULL";
     assert_eq!(pair.count(subtitles).await, 2);
+}
+
+/// About 11 MB with a subtitle track inside.
+async fn make_film_with_subtitles(path: &std::path::Path, words: &str) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let text = path.with_extension("txt");
+    std::fs::write(&text, format!("1\n00:00:01,000 --> 00:00:02,000\n{words}\n")).unwrap();
+    let made = tokio::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=160x90:r=5:d=60"])
+        .args(["-f", "lavfi", "-i", "sine=sample_rate=48000:duration=60", "-f", "srt", "-i"])
+        .arg(&text)
+        .args(["-map", "0", "-map", "1", "-map", "2", "-c:v", "libx264", "-preset", "ultrafast"])
+        .args(["-c:a", "pcm_s16le", "-ac", "2", "-c:s", "srt"])
+        .arg(path)
+        .status()
+        .await
+        .unwrap();
+    assert!(made.success());
+    std::fs::remove_file(text).unwrap();
+}
+
+/// A film's subtitles are spread over the whole file: the node takes them out, and only the text
+/// goes over the network.
+#[tokio::test]
+async fn subtitles_inside_a_film_on_a_node_do_not_need_the_whole_film() {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    let dir = tempfile::tempdir().unwrap();
+    let share = dir.path().join("films");
+    make_film_with_subtitles(&share.join("Heat (1995)/Heat (1995).mkv"), "Hello from Heat").await;
+    let mut pair = Pair::new(|c| {
+        c.add_library("Films", LibraryKind::Movie, &share).unwrap();
+    })
+    .await;
+    assert_eq!(pair.sync().await, 1);
+    let get = async |pair: &Pair, name: &str, query: &str| {
+        let sql = "SELECT s.part_id, s.idx FROM streams s JOIN media_parts p ON p.id = s.part_id
+                   WHERE s.kind = 'subtitle' AND p.path LIKE '%' || ? || '%'";
+        let (part, index): (i64, i64) =
+            sqlx::query_as(sql).bind(name).fetch_one(&pair.db.read).await.unwrap();
+        let request = Request::builder()
+            .uri(format!("/api/v1/stream/subtitles/{part}/{index}.{query}"))
+            .header(header::AUTHORIZATION, format!("Bearer {}", pair.admin))
+            .body(Body::empty())
+            .unwrap();
+        pair.app.send(request).await
+    };
+    // A node from before this only gives files: the server reads the film, as it did.
+    let old = get(&pair, "Heat", "vtt").await;
+    assert_eq!(old.status, StatusCode::OK, "{}", old.body);
+    assert!(old.body.to_string().contains("Hello from Heat"), "{}", old.body);
+
+    // The node of today, with everything that it sends counted on the way.
+    for film in ["Up (2009)", "Alien (1979)"] {
+        make_film_with_subtitles(&share.join(format!("{film}/{film}.mkv")), "Hello again").await;
+    }
+    pair.files.abort();
+    let outside = pair.config.base_url.trim_start_matches("http://").to_owned();
+    let inside = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+    pair.config.listen = Some(inside.to_string());
+    let config = dir.path().join("node.json");
+    pair.config.save(&config).unwrap();
+    let stop = tokio_util::sync::CancellationToken::new();
+    let node = tokio::spawn({
+        let stop = stop.clone();
+        async move {
+            let tools = mbl_probe::FfTools::locate_ffprobe("").await.unwrap();
+            let often = std::time::Duration::from_secs(1);
+            mbl_node::run(&config, tools, often, inside, stop).await
+        }
+    });
+    let mut listener = tokio::net::TcpListener::bind(&outside).await;
+    for _ in 0..50 {
+        if listener.is_ok() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        listener = tokio::net::TcpListener::bind(&outside).await;
+    }
+    let (listener, sent) = (listener.unwrap(), Arc::new(AtomicU64::new(0)));
+    let counted = sent.clone();
+    tokio::spawn(async move {
+        while let Ok((near, _)) = listener.accept().await {
+            let counted = counted.clone();
+            tokio::spawn(async move {
+                let Ok(far) = tokio::net::TcpStream::connect(inside).await else { return };
+                let (mut question, mut out) = near.into_split();
+                let (mut film, mut ask) = far.into_split();
+                tokio::spawn(async move { tokio::io::copy(&mut question, &mut ask).await });
+                let mut buffer = vec![0u8; 64 * 1024];
+                while let Ok(n @ 1..) = film.read(&mut buffer).await {
+                    counted.fetch_add(n as u64, Ordering::Relaxed);
+                    if out.write_all(&buffer[..n]).await.is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+    });
+    for _ in 0..300 {
+        if pair.count("SELECT COUNT(*) FROM streams WHERE kind = 'subtitle'").await == 3 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    sent.store(0, Ordering::Relaxed);
+    // Moved to the speech too, which needs the sound of the whole film; and with its own styles.
+    for (film, query) in [("Up (2009).mkv", "vtt?sync=true"), ("Alien", "ass")] {
+        let new = get(&pair, film, query).await;
+        assert_eq!(new.status, StatusCode::OK, "{}", new.body);
+        assert!(new.body.to_string().contains("Hello again"), "{}", new.body);
+        let sent = sent.load(Ordering::Relaxed);
+        assert!(sent < 1 << 20, "{film}: {sent} bytes went over the network");
+    }
+    stop.cancel();
+    let _ = node.await;
 }
 
 #[tokio::test]

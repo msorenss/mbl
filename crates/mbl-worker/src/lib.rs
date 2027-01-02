@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use camino::Utf8PathBuf;
@@ -238,9 +238,20 @@ pub fn default_max_jobs(encoders: &[WorkerEncoder]) -> u32 {
     }
 }
 
+/// Why FFmpeg waits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Hold {
+    /// The server has enough for the viewer.
+    Server,
+    /// The network is slower than FFmpeg: much is made and not yet sent.
+    Network,
+}
+
 struct RunningJob {
     cancel: CancellationToken,
     pid: Arc<Mutex<Option<u32>>>,
+    /// Who wants FFmpeg to wait; it goes on when nobody does.
+    held: HashSet<Hold>,
     #[cfg(windows)]
     suspended: Option<mbl_transcode::windows_throttle::SuspendedThreads>,
 }
@@ -397,6 +408,7 @@ fn handle_message(
                     RunningJob {
                         cancel: cancel.clone(),
                         pid: pid.clone(),
+                        held: HashSet::new(),
                         #[cfg(windows)]
                         suspended: None,
                     },
@@ -407,7 +419,7 @@ fn handle_message(
             let jobs = jobs.clone();
             tokio::spawn(async move {
                 let job_id = job.job_id.clone();
-                let result = run_job(&api, &opts, job, cancel.clone(), pid).await;
+                let result = run_job(&api, &opts, job, cancel.clone(), pid, &jobs).await;
                 if let Ok(mut map) = jobs.lock() {
                     map.remove(&job_id);
                 }
@@ -430,14 +442,24 @@ fn handle_message(
                 job.cancel.cancel();
             }
         }
-        WorkerMessage::Pause { job_id } => set_paused(jobs, &job_id, true),
-        WorkerMessage::Resume { job_id } => set_paused(jobs, &job_id, false),
+        WorkerMessage::Pause { job_id } => set_held(jobs, &job_id, Hold::Server, true),
+        WorkerMessage::Resume { job_id } => set_held(jobs, &job_id, Hold::Server, false),
     }
 }
 
-fn set_paused(jobs: &Arc<Mutex<HashMap<String, RunningJob>>>, job_id: &str, pause: bool) {
+fn set_held(jobs: &Arc<Mutex<HashMap<String, RunningJob>>>, job_id: &str, why: Hold, hold: bool) {
     let Ok(mut map) = jobs.lock() else { return };
     let Some(job) = map.get_mut(job_id) else { return };
+    let before = !job.held.is_empty();
+    if hold {
+        job.held.insert(why);
+    } else {
+        job.held.remove(&why);
+    }
+    let pause = !job.held.is_empty();
+    if pause == before {
+        return;
+    }
     let Some(pid) = job.pid.lock().ok().and_then(|p| *p) else { return };
     #[cfg(unix)]
     {
@@ -521,6 +543,7 @@ async fn run_job(
     job: WorkerJob,
     cancel: CancellationToken,
     pid_slot: Arc<Mutex<Option<u32>>>,
+    jobs: &Arc<Mutex<HashMap<String, RunningJob>>>,
 ) -> Result<()> {
     let dir = tempfile::Builder::new().prefix("mbl-job-").tempdir_in(&opts.work_dir)?;
     let mut pipeline = local_pipeline(&job, &api.server, dir.path(), &opts.encoders)?;
@@ -568,7 +591,9 @@ async fn run_job(
         });
     }
 
-    let mut uploader = Uploader::new(&job);
+    let (all, job_id) = (jobs.clone(), job.job_id.clone());
+    let hold = move |hold| set_held(&all, &job_id, Hold::Network, hold);
+    let mut uploader = Uploader::new(&job, Box::new(hold));
     let status = loop {
         tokio::select! {
             () = cancel.cancelled() => {
@@ -576,17 +601,29 @@ async fn run_job(
                 return Ok(());
             }
             status = child.wait() => break status?,
-            () = tokio::time::sleep(Duration::from_millis(300)) => {
-                if !uploader.sync(api, dir.path()).await? {
-                    let _ = child.kill().await;
-                    cancel.cancel();
-                    return Ok(());
-                }
-            }
+            () = tokio::time::sleep(Duration::from_millis(300)) => {}
+        }
+        // Stopped also in the middle of a file: after a seek the network is needed for the new job.
+        let wanted = tokio::select! {
+            () = cancel.cancelled() => false,
+            wanted = uploader.sync(api, dir.path()) => wanted?,
+        };
+        if !wanted {
+            let _ = child.kill().await;
+            cancel.cancel();
+            return Ok(());
         }
     };
+    // Its number may be given to another program now.
+    if let Ok(mut slot) = pid_slot.lock() {
+        *slot = None;
+    }
     // Publish whatever FFmpeg finished before exiting.
-    if !uploader.sync(api, dir.path()).await? {
+    let wanted = tokio::select! {
+        () = cancel.cancelled() => false,
+        wanted = uploader.sync(api, dir.path()) => wanted?,
+    };
+    if !wanted {
         cancel.cancel();
         return Ok(());
     }
@@ -598,21 +635,32 @@ async fn run_job(
     }
 }
 
-/// Uploads new output in the order the server expects: init, fragments, then the playlist.
+/// More fragments than this waiting to be sent: FFmpeg waits for the network.
+const WAITING: usize = 3;
+/// While fragments wait, the list is sent this often. It grows through the film, so not with
+/// every fragment; and the server gives the viewer nothing that is not on it.
+const LIST_EVERY: Duration = Duration::from_secs(1);
+
+/// Uploads new output in the order the server expects: init, fragments, then the playlist. A
+/// network slower than FFmpeg leaves many fragments waiting; the server gets a list of those that
+/// have arrived meanwhile.
 struct Uploader {
     job_id: String,
     renditions: Vec<String>,
     playlists: HashMap<String, String>,
     sent: HashMap<String, HashSet<String>>,
+    /// Makes FFmpeg wait, or go on.
+    hold: Box<dyn Fn(bool) + Send + Sync>,
 }
 
 impl Uploader {
-    fn new(job: &WorkerJob) -> Self {
+    fn new(job: &WorkerJob, hold: Box<dyn Fn(bool) + Send + Sync>) -> Self {
         Self {
             job_id: job.job_id.clone(),
             renditions: job.renditions.clone(),
             playlists: HashMap::new(),
             sent: HashMap::new(),
+            hold,
         }
     }
 
@@ -626,41 +674,67 @@ impl Uploader {
             if self.playlists.get(&rendition) == Some(&playlist) {
                 continue;
             }
-            let mut files = Vec::new();
-            if playlist.contains("#EXT-X-MAP:URI=\"init.mp4\"") {
-                files.push("init.mp4".to_owned());
+            if playlist.contains("#EXT-X-MAP:URI=\"init.mp4\"")
+                && !self.send(api, &rendition, &dir, "init.mp4").await?
+            {
+                return Ok(false);
             }
-            files.extend(
-                playlist
-                    .lines()
-                    .map(str::trim)
-                    .filter(|l| l.strip_suffix(".m4s").is_some_and(|n| n.parse::<u32>().is_ok()))
-                    .map(str::to_owned),
-            );
-            for name in files {
-                if self.sent.get(&rendition).is_some_and(|s| s.contains(&name)) {
-                    continue;
+            let sent = self.sent.get(&rendition);
+            // Each fragment, and the list as far as it.
+            let mut fragments = Vec::new();
+            let mut end = 0;
+            for line in playlist.split_inclusive('\n') {
+                end += line.len();
+                let name = line.trim();
+                if name.strip_suffix(".m4s").is_some_and(|n| n.parse::<u32>().is_ok())
+                    && !sent.is_some_and(|s| s.contains(name))
+                {
+                    fragments.push((name, playlist.get(..end).unwrap_or(&playlist)));
                 }
-                let path = dir.join(&name);
-                let data = tokio::fs::read(&path)
-                    .await
-                    .with_context(|| format!("FFmpeg listed {name} but it is missing"))?;
-                if !api.upload(&self.job_id, &rendition, &name, data).await? {
+            }
+            (self.hold)(fragments.len() > WAITING);
+            let mut listed: Option<Instant> = None;
+            for (number, (name, so_far)) in fragments.iter().enumerate() {
+                if !self.send(api, &rendition, &dir, name).await? {
                     return Ok(false);
                 }
-                if name != "init.mp4" {
-                    let _ = tokio::fs::remove_file(&path).await;
+                let waiting = fragments.len() - number - 1;
+                if waiting <= WAITING {
+                    (self.hold)(false);
                 }
-                self.sent.entry(rendition.clone()).or_default().insert(name);
+                if waiting > 0 && listed.is_none_or(|at| at.elapsed() >= LIST_EVERY) {
+                    let list = so_far.as_bytes().to_vec();
+                    if !api.upload(&self.job_id, &rendition, "ffmpeg.m3u8", list).await? {
+                        return Ok(false);
+                    }
+                    listed = Some(Instant::now());
+                }
             }
-            if !api
-                .upload(&self.job_id, &rendition, "ffmpeg.m3u8", playlist.clone().into_bytes())
-                .await?
-            {
+            let list = playlist.clone().into_bytes();
+            if !api.upload(&self.job_id, &rendition, "ffmpeg.m3u8", list).await? {
                 return Ok(false);
             }
             self.playlists.insert(rendition, playlist);
         }
+        Ok(true)
+    }
+
+    /// Sends a file once. A fragment is removed here when the server has it.
+    async fn send(&mut self, api: &Api, rendition: &str, dir: &Path, name: &str) -> Result<bool> {
+        if self.sent.get(rendition).is_some_and(|s| s.contains(name)) {
+            return Ok(true);
+        }
+        let path = dir.join(name);
+        let data = tokio::fs::read(&path)
+            .await
+            .with_context(|| format!("FFmpeg listed {name} but it is missing"))?;
+        if !api.upload(&self.job_id, rendition, name, data).await? {
+            return Ok(false);
+        }
+        if name != "init.mp4" {
+            let _ = tokio::fs::remove_file(&path).await;
+        }
+        self.sent.entry(rendition.to_owned()).or_default().insert(name.to_owned());
         Ok(true)
     }
 }
@@ -803,5 +877,70 @@ mod tests {
         let mut bad = job(encode_pipeline("software"), &["0"]);
         bad.source_path = "/etc/passwd".into();
         assert!(local_pipeline(&bad, "http://srv", &out, &sw).is_err());
+    }
+
+    /// The list FFmpeg has written when `count` fragments are ready.
+    fn list(count: usize) -> String {
+        let fragments: String =
+            (0..count).map(|n| format!("#EXTINF:2.002000,\n{n}.m4s\n")).collect();
+        format!("#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n{fragments}#EXT-X-ENDLIST\n")
+    }
+
+    #[tokio::test]
+    async fn what_has_arrived_can_be_played_while_the_rest_is_on_its_way() {
+        // FFmpeg is far ahead of a slow network.
+        let dir = tempfile::tempdir().unwrap();
+        let film = dir.path().join("0");
+        std::fs::create_dir(&film).unwrap();
+        std::fs::write(film.join("init.mp4"), "i").unwrap();
+        for n in 0..8 {
+            std::fs::write(film.join(format!("{n}.m4s")), "f").unwrap();
+        }
+        std::fs::write(film.join("ffmpeg.m3u8"), list(8)).unwrap();
+
+        let arrived: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
+        let log = arrived.clone();
+        let put = move |axum::extract::Path(name): axum::extract::Path<String>, body: String| {
+            let log = log.clone();
+            async move {
+                tokio::time::sleep(Duration::from_millis(400)).await;
+                log.lock().unwrap().push((name, body));
+            }
+        };
+        let app = axum::Router::new()
+            .route("/api/v1/workers/jobs/j1/files/0/{name}", axum::routing::put(put));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let api = Api {
+            client: reqwest::Client::new(),
+            server: format!("http://{}", listener.local_addr().unwrap()),
+            token: "t".into(),
+        };
+        tokio::spawn(async move { axum::serve(listener, app).await });
+
+        let held: Arc<Mutex<Vec<bool>>> = Arc::default();
+        let asked = held.clone();
+        let hold = Box::new(move |hold| asked.lock().unwrap().push(hold));
+        let mut uploader = Uploader::new(&job(encode_pipeline("software"), &["0"]), hold);
+        assert!(uploader.sync(&api, dir.path()).await.unwrap());
+        // FFmpeg waited, and goes on.
+        assert_eq!(held.lock().unwrap().first(), Some(&true));
+        assert_eq!(held.lock().unwrap().last(), Some(&false));
+
+        let arrived = arrived.lock().unwrap();
+        let mut here = HashSet::new();
+        let mut unlisted = 0;
+        for (name, body) in arrived.iter() {
+            if name == "ffmpeg.m3u8" {
+                // Never a fragment the server does not have yet.
+                let listed: Vec<_> = body.lines().filter(|l| l.ends_with(".m4s")).collect();
+                assert!(listed.iter().all(|f| here.contains(*f)), "{body}");
+                unlisted = 0;
+            } else {
+                here.insert(name.clone());
+                unlisted += 1;
+                assert!(unlisted <= 4, "{unlisted} files wait for the list: {arrived:?}");
+            }
+        }
+        assert_eq!(arrived.last().unwrap(), &("ffmpeg.m3u8".to_owned(), list(8)));
     }
 }

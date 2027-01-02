@@ -8,8 +8,8 @@ use mbl_db::Db;
 use mbl_db::repo::libraries::LibrariesRepo;
 use mbl_db::repo::media;
 use mbl_stream::subtitles::{
-    SubtitleFormat, SubtitleSource, cached_vtt_path, extract_embedded_vtt,
-    extract_or_convert_subtitle,
+    SubtitleFormat, SubtitleSource, cache_subtitle, cached_vtt_path, extract_embedded_vtt,
+    extract_or_convert_subtitle, is_image_subtitle, missing_vtt, part_lock,
 };
 use mbl_transcode::{HlsSession, SessionManager};
 
@@ -261,6 +261,15 @@ impl StreamService {
         {
             tracing::warn!(%error, part = part_id.0, "subtitle batch failed; extracting one track");
         }
+        // Still none, or with its styles: also a single track is best taken out on the node.
+        if let SubtitleSource::Embedded { codec, .. } = &source
+            && !is_image_subtitle(codec)
+            && is_node_path(&part.path)
+        {
+            let styled = (format == SubtitleFormat::Ass).then(|| codec.clone());
+            let on_node = OnNode { db: &self.db, path: &part.path, cache_dir: &cache_dir };
+            on_node.take_out(part_id, &[stream_index], styled, None).await?;
+        }
         let ffmpeg_bin = self
             .hls
             .as_ref()
@@ -359,7 +368,7 @@ impl StreamService {
         let text: Vec<_> = streams
             .iter()
             .filter(|s| s.kind == StreamKind::Subtitle)
-            .filter(|s| !mbl_stream::subtitles::is_image_subtitle(&s.codec))
+            .filter(|s| !is_image_subtitle(&s.codec))
             .collect();
         let indices: Vec<u32> = text
             .iter()
@@ -374,15 +383,30 @@ impl StreamService {
         if indices.is_empty() && !want_speech {
             return Ok(0);
         }
+        let (tracks, remote) = (indices.len(), is_node_path(&part.path));
+        let nothing_missing =
+            !want_speech && missing_vtt(&cache_dir, part_id, &indices).await.is_empty();
         let lib = self.libraries.get(part.library_id).await?.ok_or(Error::NotFound)?;
         let media_path = verify_under_library_roots(&part.path, &lib.paths)?;
+        let on_node = is_node_path(&part.path).then(|| (self.db.clone(), part.path.clone()));
         let media_path = self.media_input(&media_path).await?;
         let ffmpeg_bin = self
             .hls
             .as_ref()
             .map(|h| h.config().ffmpeg_bin.clone())
             .unwrap_or_else(|| self.ffmpeg_bin.clone());
-        let work = async move {
+        let read = async move {
+            if let Some((db, path)) = on_node {
+                let on_node = OnNode { db: &db, path: &path, cache_dir: &cache_dir };
+                let speech = want_speech.then_some(speech_file.as_path());
+                if let Some(written) = on_node.take_out(part_id, &indices, None, speech).await? {
+                    return Ok(written);
+                }
+                tracing::info!(
+                    part = part_id.0,
+                    "the storage node cannot take out subtitles; reading the whole film from it"
+                );
+            }
             let mut detector = mbl_analysis::subsync::SpeechDetector::new();
             let written = {
                 let mut feed = |chunk: &[u8]| detector.feed(chunk);
@@ -394,14 +418,29 @@ impl StreamService {
             if want_speech {
                 let speech = detector.finish();
                 if !speech.is_empty() {
-                    let tmp = speech_file.with_extension("speech.tmp");
-                    let packed = mbl_analysis::subsync::pack_speech(&speech);
-                    if tokio::fs::write(&tmp, packed).await.is_ok() {
-                        let _ = tokio::fs::rename(&tmp, &speech_file).await;
-                    }
+                    keep_speech(&speech_file, mbl_analysis::subsync::pack_speech(&speech)).await;
                 }
             }
             Ok(written)
+        };
+        let work = async move {
+            if nothing_missing {
+                return read.await;
+            }
+            // Reads the whole film: when subtitles are slow or stay away, the log tells why.
+            let began = std::time::Instant::now();
+            tracing::info!(part = part_id.0, tracks, remote, "taking the subtitles out of a film");
+            let done: Result<usize> = read.await;
+            let seconds = began.elapsed().as_secs();
+            match &done {
+                Ok(written) => {
+                    tracing::info!(part = part_id.0, written, seconds, "subtitles ready")
+                }
+                Err(error) => {
+                    tracing::warn!(part = part_id.0, seconds, %error, "no subtitles from the film")
+                }
+            }
+            done
         };
         if detached { tokio::spawn(work).await.map_err(Error::internal)? } else { work.await }
     }
@@ -539,6 +578,58 @@ async fn cache_is_current(cache: &Path, media: &Path) -> bool {
     match (made, changed) {
         (Some(made), Some(changed)) => made >= changed,
         _ => true,
+    }
+}
+
+async fn keep_speech(file: &Path, packed: Vec<u8>) {
+    let tmp = file.with_extension("speech.tmp");
+    if tokio::fs::write(&tmp, packed).await.is_ok() {
+        let _ = tokio::fs::rename(&tmp, file).await;
+    }
+}
+
+/// A film on a storage node, whose subtitles the node takes out itself.
+struct OnNode<'a> {
+    db: &'a Db,
+    path: &'a str,
+    cache_dir: &'a Path,
+}
+
+impl OnNode<'_> {
+    /// Puts the tracks that are not in the cache there, and where people speak in `speech`.
+    /// Returns how many tracks came, or `None` when the node cannot do this.
+    async fn take_out(
+        &self,
+        part_id: PartId,
+        tracks: &[u32],
+        styled: Option<String>,
+        speech: Option<&Path>,
+    ) -> Result<Option<usize>> {
+        let lock = part_lock(part_id);
+        let _guard = lock.lock().await;
+        let format = if styled.is_some() { SubtitleFormat::Ass } else { SubtitleFormat::Vtt };
+        let mut missing = missing_vtt(self.cache_dir, part_id, tracks).await;
+        if styled.is_some() {
+            missing = tracks.to_vec();
+            missing.retain(|&track| {
+                !cached_vtt_path(self.cache_dir, part_id, track).with_extension("ass").is_file()
+            });
+        }
+        // Another caller may have asked for it while this one waited.
+        let speech = speech.filter(|file| !file.is_file());
+        if missing.is_empty() && speech.is_none() {
+            return Ok(Some(0));
+        }
+        let asked =
+            crate::nodes::node_subtitles(self.db, self.path, missing, styled, speech.is_some());
+        let Some(found) = asked.await? else { return Ok(None) };
+        for (track, text) in &found.tracks {
+            cache_subtitle(self.cache_dir, part_id, *track, format, text).await?;
+        }
+        if let (Some(file), Some(packed)) = (speech, found.speech) {
+            keep_speech(file, packed).await;
+        }
+        Ok(Some(found.tracks.len()))
     }
 }
 
