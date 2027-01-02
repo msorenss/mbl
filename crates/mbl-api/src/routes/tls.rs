@@ -47,8 +47,11 @@ pub struct TlsStatus {
     pub job_error: Option<String>,
     pub automatic_renewal: bool,
     pub challenge_port: u16,
-    /// How the saved Let's Encrypt certificate is verified at renewal: `http` or `duckdns`.
+    /// How Let's Encrypt was last asked to verify the name: `http` or `duckdns`. Kept while
+    /// another kind of certificate is in use.
     pub challenge: String,
+    /// The name Let's Encrypt was last asked for, kept in the same way.
+    pub acme_domain: Option<String>,
     /// A DuckDNS token is stored (the token itself is never returned).
     pub duckdns_token_set: bool,
     /// Why the HTTPS listener is not serving the configured certificate and port, if it is not.
@@ -104,6 +107,11 @@ async fn status(repo: &SettingsRepo) -> Result<TlsStatus, ApiError> {
         .unwrap_or_default();
     let has_certificate =
         repo.get("tls_cert_pem").await?.is_some() && repo.get("tls_key_pem").await?.is_some();
+    let duckdns_token_set =
+        repo.get(certificates::DUCKDNS_TOKEN_KEY).await?.is_some_and(|v| !v.is_empty());
+    let last_acme = certificates::last_acme(repo).await?;
+    // Nothing kept but the token: an earlier version forgot the rest.
+    let duckdns = last_acme.as_ref().map_or(duckdns_token_set, CertificateRequest::uses_duckdns);
     Ok(TlsStatus {
         enabled,
         port,
@@ -117,16 +125,9 @@ async fn status(repo: &SettingsRepo) -> Result<TlsStatus, ApiError> {
         job_error: repo.get("tls_job_error").await?.filter(|s| !s.is_empty()),
         automatic_renewal: repo.get("tls_renewal").await?.is_some_and(|v| !v.is_empty()),
         challenge_port: certificates::CHALLENGE_PORT,
-        challenge: repo
-            .get("tls_renewal")
-            .await?
-            .and_then(|v| serde_json::from_str::<CertificateRequest>(&v).ok())
-            .filter(CertificateRequest::uses_duckdns)
-            .map_or_else(|| "http".to_owned(), |_| certificates::CHALLENGE_DUCKDNS.to_owned()),
-        duckdns_token_set: repo
-            .get(certificates::DUCKDNS_TOKEN_KEY)
-            .await?
-            .is_some_and(|v| !v.is_empty()),
+        challenge: if duckdns { certificates::CHALLENGE_DUCKDNS } else { "http" }.to_owned(),
+        acme_domain: last_acme.map(|r| r.domain),
+        duckdns_token_set,
         listener_error: repo.get("tls_listener_error").await?.filter(|s| !s.is_empty()),
     })
 }
@@ -289,6 +290,7 @@ async fn issue_acme(
             }
         }
         certificates::enqueue(&repo, &request).await?;
+        certificates::remember_acme(&repo, &request).await?;
     } else {
         if cert.trim().is_empty() || key.trim().is_empty() {
             return Err(Error::Validation(

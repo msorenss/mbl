@@ -41194,6 +41194,13 @@
           "duckdnsTokenSet"
         ],
         "properties": {
+          "acmeDomain": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name Let's Encrypt was last asked for, kept in the same way."
+          },
           "acmeEmail": {
             "type": [
               "string",
@@ -41210,7 +41217,7 @@
           },
           "challenge": {
             "type": "string",
-            "description": "How the saved Let's Encrypt certificate is verified at renewal: `http` or `duckdns`."
+            "description": "How Let's Encrypt was last asked to verify the name: `http` or `duckdns`. Kept while\nanother kind of certificate is in use."
           },
           "challengePort": {
             "type": "integer",

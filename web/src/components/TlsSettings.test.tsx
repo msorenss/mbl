@@ -88,6 +88,31 @@ describe("TlsSettings", () => {
     expect(document.body.textContent).toContain("Import an existing certificate instead");
   });
 
+  it("remembers the DuckDNS name and verification while another certificate is in use", async () => {
+    vi.spyOn(client, "GET").mockResolvedValue({
+      data: {
+        enabled: true,
+        port: 8443,
+        mode: "tailscale",
+        hostnames: ["mbl.example.ts.net"],
+        caAvailable: false,
+        hasCertificate: true,
+        acmeDomain: "mbl.home.duckdns.org",
+        challenge: "duckdns",
+        duckdnsTokenSet: true,
+      },
+      response: new Response(),
+    } as never);
+    dispose = render(() => createComponent(TlsSettings, {}), document.body);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    button("3. Let's Encrypt (ACME)").click();
+    const value = (id: string) => (document.getElementById(id) as HTMLInputElement).value;
+    expect(value("tls-acme-domain")).toBe("mbl.home.duckdns.org");
+    expect(value("tls-acme-challenge")).toBe("duckdns");
+  });
+
   it("shows why the listener is not running and keeps edits during background refreshes", async () => {
     vi.useFakeTimers();
     try {

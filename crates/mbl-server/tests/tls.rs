@@ -262,6 +262,39 @@ async fn duckdns_requests_need_a_duckdns_name_and_token_and_never_return_it() {
     assert!(!pending.to_string().contains(token), "the token is kept apart from the request");
 }
 
+/// One certificate is in use at a time. Trying another kind must not cost what was filled in for
+/// Let's Encrypt: without it the way back asks for everything again, and for port 80.
+#[tokio::test]
+async fn the_way_back_to_duckdns_is_remembered() {
+    let (app, db, _services) = TestApp::new_with_services().await;
+    let admin = app.setup_admin().await;
+    let repo = mbl_db::repo::settings::SettingsRepo::new(db.clone());
+    let status = async || app.call(Method::GET, TLS, Some(&admin), None).await.body;
+    assert_eq!(status().await["challenge"], json!("http"));
+    assert_eq!(status().await["acmeDomain"], json!(null));
+
+    // Left for Tailscale with an earlier version: only the token is still there.
+    repo.set("tls_duckdns_token", "a1b2c3d4-0000-4111-8222-123456789abc").await.unwrap();
+    assert_eq!(status().await["challenge"], json!("duckdns"));
+
+    // A DuckDNS certificate in use, then another kind.
+    let renewal = r#"{"mode":"letsencrypt","domain":"mbl.home.duckdns.org","email":"","challenge":"duckdns"}"#;
+    repo.set_many(&[("tls_mode", "letsencrypt"), ("tls_renewal", renewal)]).await.unwrap();
+    let local = json!({ "hostnames": ["mbl.lan"] });
+    let changed =
+        app.call(Method::POST, "/api/v1/system/tls/local-ca", Some(&admin), Some(local)).await;
+    assert_eq!(changed.body["mode"], json!("local_ca"), "{}", changed.body);
+    assert_eq!(changed.body["automaticRenewal"], json!(false));
+    assert_eq!(changed.body["acmeDomain"], json!("mbl.home.duckdns.org"));
+    assert_eq!(changed.body["challenge"], json!("duckdns"));
+
+    // The latest choice counts, also before its certificate has come.
+    let http = json!({ "domain": "mbl.example.com", "acceptTerms": true, "challenge": "http" });
+    let asked = app.call(Method::POST, ACME, Some(&admin), Some(http)).await;
+    assert_eq!(asked.body["acmeDomain"], json!("mbl.example.com"), "{}", asked.body);
+    assert_eq!(asked.body["challenge"], json!("http"));
+}
+
 #[tokio::test]
 async fn imported_certificates_are_checked_and_report_their_real_expiry() {
     let app = TestApp::new().await;

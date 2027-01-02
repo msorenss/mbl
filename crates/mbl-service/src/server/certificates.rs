@@ -168,6 +168,34 @@ pub fn domain_name(raw: &str) -> Result<String> {
     Ok(name)
 }
 
+/// What was last asked of Let's Encrypt, kept while another kind of certificate is in use.
+const LAST_ACME_KEY: &str = "tls_last_acme";
+
+fn acme_request(saved: Option<String>) -> Option<Request> {
+    serde_json::from_str::<Request>(&saved?).ok().filter(|r| r.mode == "letsencrypt")
+}
+
+/// The Let's Encrypt request to offer again: the last one, or the one in use from before they
+/// were kept.
+pub async fn last_acme(repo: &SettingsRepo) -> Result<Option<Request>> {
+    if let Some(last) = acme_request(repo.get(LAST_ACME_KEY).await?) {
+        return Ok(Some(last));
+    }
+    Ok(acme_request(repo.get("tls_renewal").await?))
+}
+
+pub async fn remember_acme(repo: &SettingsRepo, request: &Request) -> Result<()> {
+    repo.set(LAST_ACME_KEY, &serde_json::to_string(request).map_err(Error::internal)?).await
+}
+
+/// Before another certificate takes its place.
+async fn keep_last_acme(repo: &SettingsRepo) -> Result<()> {
+    match last_acme(repo).await? {
+        Some(last) => remember_acme(repo, &last).await,
+        None => Ok(()),
+    }
+}
+
 /// Validate the key pair, requested DNS name and validity before activation.
 pub fn expiry(cert: &str, key: &str, domain: &str) -> Result<i64> {
     use x509_parser::{extensions::GeneralName, parse_x509_certificate};
@@ -214,6 +242,7 @@ pub async fn activate(
     automatic: bool,
 ) -> Result<()> {
     let expires = expiry(cert, key, &request.domain)?.to_string();
+    keep_last_acme(repo).await?;
     let retry_at = (now() + 86400).to_string();
     let renewal = if automatic {
         serde_json::to_string(request).map_err(Error::internal)?
@@ -260,6 +289,7 @@ pub async fn issue_local(repo: &SettingsRepo, hostnames: &[String], create_ca: b
     let pair = tokio::task::spawn_blocking(move || issue_server_cert(&ca_key, &issue_names))
         .await
         .map_err(Error::internal)??;
+    keep_last_acme(repo).await?;
     let expires = pair.not_after.to_string();
     repo.set_many(&[
         ("tls_cert_pem", &pair.cert_pem),

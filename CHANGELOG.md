@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Fixed
+- **Back to DuckDNS and Let's Encrypt:** the HTTPS page remembers the name and the verification while a Tailscale or local certificate is in use. They were gone after the change, and a new request then tried port 80.
+
 ## [3.6.4] - 2027-01-02
 
 ### Fixed

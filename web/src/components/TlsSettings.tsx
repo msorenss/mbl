@@ -43,16 +43,15 @@ export default function TlsSettings() {
       setPort(res.data.port || 8443);
       if (res.data.hostnames.length > 0) {
         setHostnamesInput(res.data.hostnames.join(", "));
-        if (res.data.mode === "letsencrypt") {
-          setAcmeDomain(res.data.hostnames[0] || "");
-        }
       }
+      // Also while another kind of certificate is in use, for the way back.
+      const acmeName =
+        res.data.acmeDomain || (res.data.mode === "letsencrypt" && res.data.hostnames[0]);
+      if (acmeName) setAcmeDomain(acmeName);
       if (res.data.acmeEmail) {
         setAcmeEmail(res.data.acmeEmail);
       }
-      if (res.data.challenge === "duckdns") {
-        setAcmeChallenge("duckdns");
-      }
+      setAcmeChallenge(res.data.challenge === "duckdns" ? "duckdns" : "http");
       if (
         !initialized &&
         (res.data.mode === "local_ca" ||

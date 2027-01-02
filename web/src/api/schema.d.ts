@@ -14563,12 +14563,17 @@ export interface components {
             warnings: string[];
         };
         TlsStatus: {
+            /** @description The name Let's Encrypt was last asked for, kept in the same way. */
+            acmeDomain?: string | null;
             /** @description Configured Let's Encrypt contact email (if any). */
             acmeEmail?: string | null;
             automaticRenewal: boolean;
             /** @description The local root CA exists and can be downloaded for installation on devices. */
             caAvailable: boolean;
-            /** @description How the saved Let's Encrypt certificate is verified at renewal: `http` or `duckdns`. */
+            /**
+             * @description How Let's Encrypt was last asked to verify the name: `http` or `duckdns`. Kept while
+             *     another kind of certificate is in use.
+             */
             challenge: string;
             /** Format: int32 */
             challengePort: number;
